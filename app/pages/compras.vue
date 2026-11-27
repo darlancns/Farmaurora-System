@@ -44,7 +44,19 @@ const pagina = useComprasPagina({
   },
 });
 
-const { lista, editor } = pagina;
+const { lista, editor, busca } = pagina;
+
+// A busca como o painel a desenha. O texto fica só na memória da página: não vai para a URL nem para o armazenamento.
+const buscaNoPainel = computed(() => ({
+  texto: busca.texto.value,
+  ativa: busca.ativa.value,
+  carregando: busca.carregando.value,
+  erro: busca.erro.value,
+  carregada: busca.base.value !== null,
+  visiveis: busca.visiveis.value,
+  total: busca.resultados.value.length,
+  temMais: busca.temMais.value,
+}));
 
 // O que as linhas do formulário pedem ao servidor: busca de medicamento, pré-cadastro e temperatura nova.
 const acoes = useCompraAcoes({ opcoes, compraId: () => editor.compra.value?.id ?? null, avisar: (mensagem) => showToast(mensagem) });
@@ -108,6 +120,11 @@ onBeforeUnmount(() => {
           :ordem="lista.ordem.value"
           :inverter="lista.inverter.value"
           :pode-editar="podeEditar"
+          :busca="buscaNoPainel"
+          @buscar="(texto) => busca.definirTexto(texto)"
+          @abrir-resultado="(id) => pagina.abrirResultado(id)"
+          @mostrar-mais-resultados="busca.mostrarMais()"
+          @tentar-busca="busca.tentarDeNovo()"
           @anterior="pagina.mesAnterior()"
           @proximo="pagina.mesSeguinte()"
           @ordem="(o) => pagina.definirOrdem(o)"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { CompraDaLista } from "#shared/types/compra";
-import { rotuloCurtoDaCompra } from "#shared/utils/compraMes";
+import { rotuloCurtoDaCompra, tituloDaCompra } from "#shared/utils/compraMes";
 
 // O cartão de uma compra na lista do mês: "Compra 13" e, à direita na mesma linha, "N ordens"; embaixo o paciente (negrito) e os
 // medicamentos em UMA linha cortada com reticências. Sem pendências, chips nem selo de status. É um botão de verdade (Enter e
@@ -13,11 +13,13 @@ import { rotuloCurtoDaCompra } from "#shared/utils/compraMes";
 const props = defineProps<{
   compra: CompraDaLista;
   selecionada: boolean;
+  /** Nos resultados da busca (todos os meses) o título leva o mês: "Compra 08 - Novembro/2026". Aí a linha pode quebrar. */
+  comMes?: boolean;
 }>();
 
 const emit = defineEmits<{ selecionar: [id: string] }>();
 
-const rotulo = computed(() => rotuloCurtoDaCompra(props.compra.sequencia));
+const rotulo = computed(() => (props.comMes ? tituloDaCompra(props.compra.anoMes, props.compra.sequencia) : rotuloCurtoDaCompra(props.compra.sequencia)));
 const medicamentos = computed(() => props.compra.medicamentos.join(", "));
 const ordens = computed(() => (props.compra.numeroOrdens === 1 ? "1 ordem" : `${props.compra.numeroOrdens} ordens`));
 
@@ -39,8 +41,8 @@ const classeDoTextoSuave = computed(() => (props.compra.cancelada ? "text-danger
     :class="classeDoCartao"
     @click="emit('selecionar', compra.id)"
   >
-    <span class="flex items-center gap-2">
-      <span class="text-[13px] font-semibold" :class="[classeDoTexto, { 'line-through': compra.cancelada }]">{{ rotulo }}</span>
+    <span class="flex items-center gap-2" :class="{ 'flex-wrap': comMes }">
+      <span class="min-w-0 text-[13px] font-semibold break-words" :class="[classeDoTexto, { 'line-through': compra.cancelada }]">{{ rotulo }}</span>
       <span v-if="compra.cancelada" class="sr-only">Cancelada</span>
       <span data-cartao-ordens class="ml-auto text-[11.5px] whitespace-nowrap" :class="classeDoTextoSuave">{{ ordens }}</span>
     </span>

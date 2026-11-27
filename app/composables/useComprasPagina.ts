@@ -10,16 +10,19 @@ import { gravarOrdem, lerOrdemSalva, type ArmazenamentoDaOrdem } from "../utils/
 import { lerQueryCompras, montarQueryCompras } from "../utils/comprasUrl";
 import { getErrorMessage } from "../utils/errorMessages";
 import { useCompraEditor, type ApiCompra, type CompraEditor } from "./useCompraEditor";
+import { useComprasBusca, type ApiBuscaCompras, type ComprasBusca } from "./useComprasBusca";
 import { useComprasMes, type ApiListaCompras, type ComprasMes } from "./useComprasMes";
 
-// A ORQUESTRAÇÃO da página Compras: liga a lista do mês (useComprasMes), o editor da compra aberta (useCompraEditor) e a URL.
+// A ORQUESTRAÇÃO da página Compras: liga a lista do mês (useComprasMes), a busca em todos os meses (useComprasBusca), o editor da compra aberta (useCompraEditor) e a URL.
 // A página (app/pages/compras.vue) só desenha. Aqui moram as regras de trocar de lugar:
 //  - "+ Nova compra" e "Duplicar compra" abrem a caixinha do Nº da compra (o time combina o número; nada é gerado sozinho); a compra só é criada em "Criar compra"
 //    e nasce no MÊS DA LISTA (o seletor da esquerda): Outubro na tela, compra de outubro, com a sugestão e a unicidade de outubro;
 //  - ANTES de trocar de compra, de mês, criar, duplicar ou cancelar, o salvamento pendente é descarregado (flush); se falhar, a
 //    pessoa é avisada e NADA troca em silêncio;
 //  - mês e compra abertos vão na URL (?mes, ?id; um ?status ou ?canceladas antigo é ignorado); id de uma compra de outro mês abre no mês dela;
-//  - depois de cada salvamento a lista é atualizada com o que o servidor devolveu (sem reler o mês).
+//  - depois de cada salvamento a lista é atualizada com o que o servidor devolveu (sem reler o mês), e a base da busca também (de qualquer mês);
+//  - abrir um RESULTADO DA BUSCA leva a lista para o mês da compra sem fechar o editor (a compra aberta é sempre do mês da lista). O texto
+//    da busca nunca vai para a URL.
 
 export interface ApiAcoesCompra {
   /** Cria com o Nº da compra DIGITADO (o servidor nunca escolhe o número) e no mês da lista que a pessoa via (`anoMes`). */
@@ -44,6 +47,7 @@ const apiAcoesPadrao: ApiAcoesCompra = {
 
 export const MENSAGEM_NAO_SALVOU = "Não foi possível salvar as alterações desta compra. Tente salvar de novo antes de continuar.";
 export const MENSAGEM_NUMERO_PENDENTE = "O Nº desta compra já existe no mês. Troque o número antes de continuar.";
+export const MENSAGEM_RESULTADO_APAGADO = "Esta compra foi apagada.";
 
 /** A caixinha do Nº da compra (nova ou duplicar): o que ela mostra e o que a pessoa já fez. */
 export interface DialogoNumeroCompra {
@@ -79,11 +83,16 @@ export interface OpcoesComprasPagina {
   apiLista?: ApiListaCompras;
   apiCompra?: ApiCompra;
   apiAcoes?: ApiAcoesCompra;
+  apiBusca?: ApiBuscaCompras;
   agora?: () => Date;
 }
 
 export interface ComprasPagina {
   lista: ComprasMes;
+  /** A busca em todos os meses (a caixa do topo da lista). */
+  busca: ComprasBusca;
+  /** Abre um resultado da busca: salva o pendente, abre a compra e leva a lista ao mês dela, sem fechar o editor nem mexer no texto. */
+  abrirResultado: (id: string) => Promise<void>;
   editor: CompraEditor;
   selecionadaId: Ref<string | null>;
   /** A aba do celular (lista, formulário ou resumo); no desktop não faz nada. */
@@ -139,6 +148,7 @@ export interface ComprasPagina {
 export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
   const inicial = lerQueryCompras(opcoes.query);
   const lista = useComprasMes({ mes: inicial.mes ?? undefined, api: opcoes.apiLista, agora: opcoes.agora });
+  const busca = useComprasBusca({ api: opcoes.apiBusca });
   const acoes = opcoes.apiAcoes ?? apiAcoesPadrao;
   const selecionadaId = ref<string | null>(null);
   const aba = ref<AbaCompras>(abaInicial(inicial.aba, inicial.id !== null));
@@ -151,9 +161,15 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
   const editor = useCompraEditor({
     api: opcoes.apiCompra,
     somenteLeitura: () => !opcoes.podeEditar(),
-    aoSalvar: (compra) => lista.aplicarCompra(compra),
-    // Outra pessoa apagou a compra aberta: o cartão sai da lista; o formulário fica na tela (com a faixa) até a pessoa voltar.
-    aoApagada: (compra) => lista.removerCompra(compra.id, compra.cancelada),
+    aoSalvar: (compra) => {
+      lista.aplicarCompra(compra);
+      busca.aplicarCompra(compra); // de qualquer mês, inclusive o que não é o da lista
+    },
+    // Outra pessoa apagou a compra aberta: o cartão sai da lista (e da busca); o formulário fica na tela (com a faixa) até a pessoa voltar.
+    aoApagada: (compra) => {
+      lista.removerCompra(compra.id, compra.cancelada);
+      busca.removerCompra(compra.id);
+    },
   });
 
   // A URL acompanha o mês, a compra aberta e a aba.
@@ -220,6 +236,35 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
     }, "Não foi possível abrir a compra.");
   }
 
+  /**
+   * Um resultado da busca (de qualquer mês). Diferente de `selecionar`: a compra já aberta leva ao formulário (no celular), e a lista
+   * ACOMPANHA o mês da compra SEM fechar o editor (`trocarMes` fecharia). A regra da tela continua: a lista manda no mês da compra nova.
+   */
+  async function abrirResultado(id: string): Promise<void> {
+    if (id === selecionadaId.value) {
+      aba.value = "formulario";
+      return;
+    }
+    await comOcupado(async () => {
+      if (!(await descarregar())) return;
+      let compra: Compra;
+      try {
+        compra = await editor.carregar(id);
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        // Apagada desde que a base foi lida: sai dos resultados; o mês da lista e a compra que estava aberta ficam como estão.
+        busca.removerCompra(id);
+        lista.removerCompra(id);
+        opcoes.avisar(MENSAGEM_RESULTADO_APAGADO);
+        return;
+      }
+      selecionadaId.value = compra.id;
+      aba.value = "formulario";
+      // Sem `await` entre as três mudanças: a URL é gravada uma vez, já com o mês e a compra que combinam.
+      if (compra.anoMes !== lista.mes.value) await lista.irParaMes(compra.anoMes);
+    }, "Não foi possível abrir a compra.");
+  }
+
   async function trocarMes(ir: () => Promise<void>): Promise<void> {
     await comOcupado(async () => {
       if (!(await descarregar())) return;
@@ -247,11 +292,12 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
 
   async function atualizarLista(): Promise<void> {
     if (ocupado.value) return;
-    await lista.atualizar();
+    await Promise.all([lista.atualizar(), busca.atualizar()]);
   }
 
   /** Mostra a compra recém-criada ou duplicada: no mês dela (que pode não ser o da tela), no topo da lista, aberta no formulário. */
   async function mostrarNova(compra: Compra): Promise<void> {
+    busca.aplicarCompra(compra);
     if (compra.anoMes !== lista.mes.value) await lista.irParaMes(compra.anoMes);
     else lista.aplicarCompra(compra, { nova: true });
     editor.definir(compra);
@@ -343,6 +389,7 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
         const cancelada = await acoes.cancelar(atual.id);
         editor.definir(cancelada); // fica aberta, só para leitura
         lista.aplicarCompra(cancelada);
+        busca.aplicarCompra(cancelada);
         opcoes.avisar("Compra cancelada");
       } finally {
         confirmandoCancelar.value = false;
@@ -359,6 +406,7 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
   /** Volta para a lista sem compra aberta (depois de apagar, ou de fechar a faixa de uma compra que outra pessoa apagou). */
   function sairDaCompra(id: string, cancelada: boolean): void {
     lista.removerCompra(id, cancelada);
+    busca.removerCompra(id);
     editor.definir(null);
     selecionadaId.value = null;
     aba.value = "lista";
@@ -403,6 +451,8 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
 
   return {
     lista,
+    busca,
+    abrirResultado,
     editor,
     selecionadaId,
     aba,
