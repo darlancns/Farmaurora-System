@@ -1,19 +1,25 @@
 import { CODIGO_NUMERO_JA_EXISTE, COMPRA_LISTA_POR_PAGINA } from "../../shared/constants/compra";
 import { EMPRESAS_PROCESSO } from "../../shared/constants/processos";
-import type { Compra, CompraDaLista, CompraEstado, CamposCompraEditaveis, ItemCompraEstado, ListaCompras, StatusPreCadastro, TotaisDaLista } from "../../shared/types/compra";
+import type { Compra, CompraBusca, CompraDaLista, CompraEstado, CamposCompraEditaveis, ItemCompraEstado, ListaCompras, StatusPreCadastro, TotaisDaLista } from "../../shared/types/compra";
 import { compararDaLista, type OrdemDaLista } from "../../shared/utils/compraLista";
 import { descricaoDaCompra } from "../../shared/utils/compraMes";
+import { compararCompraBusca } from "../../shared/utils/compraParaBusca";
 import { dataBrasiliaDe } from "../../shared/utils/dataBrasilia";
 import {
+  COLUNAS_BUSCA_COMPRA,
+  COLUNAS_BUSCA_ITEM,
   COLUNAS_LISTA_COMPRA,
   COLUNAS_LISTA_ITEM,
   instanteIso,
   linhaDeItem,
   montarCompra,
+  montarCompraBusca,
   montarCompraDaLista,
   preCadastroDoItem,
+  type CompraBuscaRow,
   type CompraListaRow,
   type CompraRow,
+  type ItemBuscaRow,
   type ItemListaRow,
   type ItemRow,
   type StatusDosPreCadastros,
@@ -261,6 +267,33 @@ export async function listarComprasDoMes(anoMes: string, opcoes: OpcoesLista = {
     total: todas.length,
     totais,
   };
+}
+
+// ── A base da busca ──────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * TODAS as compras de TODOS os meses (canceladas inclusive), com os itens, para a busca que o navegador filtra. Só leitura, só as colunas
+ * da busca e o mínimo de consultas: cada tabela é lida inteira em páginas de 1000 (`lerTudo`), sem `in (...)` em blocos. As páginas são
+ * por `id`; se alguém gravar entre duas delas, uma linha pode vir repetida (descartada aqui pelo id) ou ficar de fora até a próxima
+ * leitura. Item cuja compra não veio é ignorado.
+ *
+ * SEM CACHE, aqui e em quem chama: o rename de consultor muda `compras.consultor` SEM mudar `updated_at` (a função renomear_consultor, no
+ * banco). Por isso o cliente nunca pode confiar em id + updatedAt para reaproveitar o que já tinha: cada leitura vale por inteiro.
+ */
+export async function listarComprasParaBusca(): Promise<CompraBusca[]> {
+  const db = createSupabaseAdminClient();
+  const [rows, itens] = await Promise.all([
+    lerTudo<CompraBuscaRow>("ler as compras da busca", (de, ate) => db.from(COMPRAS).select(COLUNAS_BUSCA_COMPRA).order("id", { ascending: true }).range(de, ate)),
+    lerTudo<ItemBuscaRow>("ler os itens da busca", (de, ate) => db.from(ITENS).select(COLUNAS_BUSCA_ITEM).order("id", { ascending: true }).range(de, ate)),
+  ]);
+
+  const itensDe = new Map<string, ItemBuscaRow[]>();
+  for (const item of new Map(itens.map((i) => [i.id, i])).values()) {
+    const daCompra = itensDe.get(item.compra_id);
+    if (daCompra) daCompra.push(item);
+    else itensDe.set(item.compra_id, [item]);
+  }
+  return [...new Map(rows.map((r) => [r.id, r])).values()].map((row) => montarCompraBusca(row, itensDe.get(row.id) ?? [])).sort(compararCompraBusca);
 }
 
 // ── Criar, duplicar, cancelar ────────────────────────────────────────────────────────────────────────────────

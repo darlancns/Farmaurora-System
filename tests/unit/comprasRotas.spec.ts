@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
   params: {} as Record<string, string>,
   query: {} as Record<string, unknown>,
   status: 0,
+  cabecalhos: {} as Record<string, string>,
 }));
 
 vi.mock("h3", async (importOriginal) => {
@@ -31,6 +32,9 @@ vi.mock("h3", async (importOriginal) => {
     getQuery: vi.fn(() => h.query),
     setResponseStatus: vi.fn((_e: unknown, codigo: number) => {
       h.status = codigo;
+    }),
+    setResponseHeader: vi.fn((_e: unknown, nome: string, valor: string) => {
+      h.cabecalhos[nome] = valor;
     }),
   };
 });
@@ -51,6 +55,7 @@ import opcoesGet from "../../server/api/compras/opcoes.get";
 import medicamentosGet from "../../server/api/compras/opcoes/medicamentos.get";
 import temperaturasPost from "../../server/api/compras/temperaturas.post";
 import preCadastroPost from "../../server/api/compras/pre-cadastro-medicamentos.post";
+import buscaGet from "../../server/api/compras/busca.get";
 
 type Handler = (e: never) => Promise<unknown>;
 
@@ -73,6 +78,7 @@ const ROTAS: Rota[] = [
   { caminho: `/api/compras/${ID}`, metodo: "DELETE", handler: apagarDelete as Handler, arquivo: "[id].delete.ts", escrita: true },
   { caminho: `/api/compras/${ID}/duplicar`, metodo: "POST", handler: duplicarPost as Handler, arquivo: "[id]/duplicar.post.ts", escrita: true },
   { caminho: `/api/compras/${ID}/cancelar`, metodo: "POST", handler: cancelarPost as Handler, arquivo: "[id]/cancelar.post.ts", escrita: true },
+  { caminho: "/api/compras/busca", metodo: "GET", handler: buscaGet as Handler, arquivo: "busca.get.ts", escrita: false },
   { caminho: "/api/compras/opcoes", metodo: "GET", handler: opcoesGet as Handler, arquivo: "opcoes.get.ts", escrita: false },
   { caminho: "/api/compras/opcoes/medicamentos", metodo: "GET", handler: medicamentosGet as Handler, arquivo: "opcoes/medicamentos.get.ts", escrita: false },
   { caminho: "/api/compras/temperaturas", metodo: "POST", handler: temperaturasPost as Handler, arquivo: "temperaturas.post.ts", escrita: true },
@@ -145,6 +151,7 @@ beforeEach(() => {
   h.params = { id: ID };
   h.query = {};
   h.status = 0;
+  h.cabecalhos = {};
 });
 
 afterEach(() => {

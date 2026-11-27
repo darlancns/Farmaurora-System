@@ -1,8 +1,9 @@
 import { BRANDS_MEDICAMENTO, EMPRESAS_PROCESSO } from "../../shared/constants/processos";
-import type { Compra, CompraDaLista, ItemCompra, ItemCompraEstado, StatusPreCadastro } from "../../shared/types/compra";
+import type { Compra, CompraBusca, CompraDaLista, ItemCompra, ItemCompraEstado, StatusPreCadastro } from "../../shared/types/compra";
 import type { MomentoPagamentoResumo } from "../../shared/types/compraResumo";
 import type { BrandMedicamento, EmpresaProcesso } from "../../shared/types/processo";
 import { itemDaLista } from "../../shared/utils/compraLista";
+import { compraParaBusca } from "../../shared/utils/compraParaBusca";
 
 // Mapeadores PUROS linha (Supabase: compras e compra_itens) ↔ modelo — sem Supabase nem rede, testáveis isoladamente
 // (tests/unit/compraMappers.spec.ts). Convenção da DIR e dos Cadastros: no modelo, texto vazio é "" (nunca undefined); no banco os
@@ -209,6 +210,75 @@ export function montarCompraDaLista(row: CompraListaRow, itens: readonly ItemLis
     numeroOrdens: numeroOrdensDe(row.numero_ordens),
     itens: itens.map((i) => ({ posicao: i.posicao, medicamento: texto(i.medicamento) })),
     atualizadoEm: instanteIso(row.updated_at),
+  });
+}
+
+// ── A base da busca ──────────────────────────────────────────────────────────────────────────────────────────────
+// Só as colunas do que se pesquisa ou se mostra no resultado (CompraBusca): nada de valores, frete, pagamento, termo, documentos,
+// quantidade, temperatura, empresa, auditoria nem ids de Cadastro.
+
+export const COLUNAS_BUSCA_COMPRA =
+  "id, ano_mes, sequencia, cancelada, numero_ordens, updated_at, paciente, processo_numero, compra_particular, medico, local_aplicacao, entrega, contatos, pendencias, observacoes, consultor, responsavel, despachante, fornecedor, envio, cia, recorrente, isencao";
+export const COLUNAS_BUSCA_ITEM = "id, compra_id, posicao, medicamento, laboratorio, brand";
+
+export type CompraBuscaRow = Pick<
+  CompraRow,
+  | "id"
+  | "ano_mes"
+  | "sequencia"
+  | "cancelada"
+  | "numero_ordens"
+  | "updated_at"
+  | "paciente"
+  | "processo_numero"
+  | "compra_particular"
+  | "medico"
+  | "local_aplicacao"
+  | "entrega"
+  | "contatos"
+  | "pendencias"
+  | "observacoes"
+  | "consultor"
+  | "responsavel"
+  | "despachante"
+  | "fornecedor"
+  | "envio"
+  | "cia"
+  | "recorrente"
+  | "isencao"
+>;
+export type ItemBuscaRow = Pick<ItemRow, "id" | "compra_id" | "posicao" | "medicamento" | "laboratorio" | "brand">;
+
+/**
+ * Linhas do banco → CompraBusca. Aqui só se normaliza como `montarCompra` normaliza (texto vazio, brand conhecido, ordens, versão);
+ * as chaves, os rótulos e a ordem dos itens são de `compraParaBusca`, a mesma função que o cliente usa.
+ */
+export function montarCompraBusca(row: CompraBuscaRow, itens: readonly ItemBuscaRow[]): CompraBusca {
+  return compraParaBusca({
+    id: row.id,
+    anoMes: row.ano_mes,
+    sequencia: row.sequencia,
+    cancelada: row.cancelada === true,
+    numeroOrdens: numeroOrdensDe(row.numero_ordens),
+    updatedAt: instanteIso(row.updated_at),
+    paciente: texto(row.paciente),
+    processoNumero: texto(row.processo_numero),
+    compraParticular: row.compra_particular === true,
+    medico: texto(row.medico),
+    localAplicacao: texto(row.local_aplicacao),
+    entrega: texto(row.entrega),
+    contatos: texto(row.contatos),
+    pendencias: [...(row.pendencias ?? [])],
+    observacoes: texto(row.observacoes),
+    consultor: texto(row.consultor),
+    responsavel: texto(row.responsavel),
+    despachante: texto(row.despachante),
+    fornecedor: texto(row.fornecedor),
+    envio: texto(row.envio),
+    cia: texto(row.cia),
+    recorrente: row.recorrente === true,
+    isencao: row.isencao === true,
+    itens: itens.map((i) => ({ posicao: i.posicao, medicamento: texto(i.medicamento), laboratorio: texto(i.laboratorio), brand: brandDe(i.brand) })),
   });
 }
 

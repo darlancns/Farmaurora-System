@@ -126,6 +126,54 @@ export interface ListaCompras {
   totais: TotaisDaLista;
 }
 
+// ── A base da busca (GET /api/compras/busca) ──────────────────────────────────────────────────────────────────
+// A busca vale em TODOS os meses e o filtro é feito no navegador: o servidor manda cada compra só com o que se PESQUISA ou se mostra no
+// resultado. Esta é a lista FECHADA de chaves (um teste a trava): valores, frete, pagamento, termo, documentos, quantidade, temperatura,
+// empresa, auditoria (quem criou ou mexeu) e ids de Cadastro NÃO entram. Quem monta é `compraParaBusca` (shared/utils/compraParaBusca.ts).
+
+/** Um medicamento na base da busca: só os três textos pesquisáveis. */
+export interface ItemCompraBusca {
+  medicamento: string;
+  laboratorio: string;
+  /** O RÓTULO da tela ("Referência", "Bioequivalente" ou ""), e não o valor guardado. */
+  brand: string;
+}
+
+export interface CompraBusca {
+  id: string;
+  /** Mês de BRASÍLIA (AAAA-MM). */
+  anoMes: string;
+  sequencia: number;
+  cancelada: boolean;
+  numeroOrdens: number;
+  /** A versão (updated_at, ISO UTC). NÃO serve de chave de cache: o rename de consultor muda a compra sem mudá-la. */
+  atualizadoEm: string;
+  paciente: string;
+  processoNumero: string;
+  compraParticular: boolean;
+  medico: string;
+  localAplicacao: string;
+  entrega: string;
+  contatos: string;
+  pendencias: string[];
+  observacoes: string;
+  consultor: string;
+  responsavel: string;
+  despachante: string;
+  fornecedor: string;
+  envio: string;
+  cia: string;
+  recorrente: boolean;
+  isencao: boolean;
+  /** Por posição. */
+  itens: ItemCompraBusca[];
+}
+
+/** A resposta de GET /api/compras/busca: todas as compras de todos os meses, canceladas inclusive, sem paginação. */
+export interface RespostaBuscaCompras {
+  compras: CompraBusca[];
+}
+
 // ── Entrada do salvamento ───────────────────────────────────────────────────────────────────────────────────
 
 /** Medicamento no corpo do salvamento. O `id` pode ser gerado pelo cliente (crypto.randomUUID) e dá chave estável ao item. */
