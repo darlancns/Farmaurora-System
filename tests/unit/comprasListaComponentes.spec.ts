@@ -80,6 +80,60 @@ describe("CompraCartao", () => {
     expect(q("button span span")!.className).toContain("line-through");
   });
 
+  const classes = (el: Element): string[] => (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+  /** Todo texto do cartão fora do selo: o número, as ordens, o paciente e os medicamentos. */
+  const textosDoCartao = (): Element[] => qa("button span").filter((s) => s.children.length === 0 && !s.hasAttribute("data-selo-cancelada"));
+
+  it.each([
+    ["com paciente", {}],
+    ["sem paciente", { paciente: "" }],
+  ])("cancelada (%s): fundo, borda e TODOS os textos nos tokens de perigo, sem os da compra ativa", (_caso, extra) => {
+    cartao(compra(2, { cancelada: true, ...extra }));
+    const botao = q("button")!;
+    expect(classes(botao)).toEqual(expect.arrayContaining(["bg-danger/10", "border-danger"]));
+    for (const daAtiva of ["bg-paper-raised", "border-hairline", "bg-farm-blue-soft", "border-accent-dark", "hover:border-accent-dark"]) expect(classes(botao)).not.toContain(daAtiva);
+    expect(textosDoCartao()).toHaveLength(4);
+    for (const s of textosDoCartao()) {
+      expect(classes(s), texto(s)).toContain("text-danger");
+      expect(classes(s), texto(s)).not.toContain("text-ink");
+      expect(classes(s), texto(s)).not.toContain("text-ink-soft");
+    }
+    expect(botao.getAttribute("class")).not.toMatch(/#[0-9a-f]{3,8}\b/i); // só tokens, nada de hex
+  });
+
+  it("o selo fica na linha do título, à direita, logo ANTES de 'N ordens', pequeno e em perigo", () => {
+    cartao(compra(2, { cancelada: true, numeroOrdens: 3 }));
+    const selo = q("[data-selo-cancelada]")!;
+    const ordens = q("[data-cartao-ordens]")!;
+    expect(selo.nextElementSibling).toBe(ordens);
+    expect(texto(ordens)).toBe("3 ordens");
+    const direita = selo.parentElement!;
+    expect(classes(direita)).toContain("ml-auto"); // o grupo da direita
+    expect(direita.parentElement!.contains(q("button span span"))).toBe(true); // a mesma linha do "Compra 02"
+    expect(texto(direita.parentElement)).toBe("Compra 02Cancelada3 ordens"); // a ordem na linha: título, selo, ordens
+    expect(classes(selo)).toEqual(expect.arrayContaining(["text-danger", "border-danger", "text-[10.5px]"]));
+  });
+
+  it("cancelada E selecionada: o fundo continua de perigo e ganha o anel accent-dark; sem seleção não há o anel", () => {
+    cartao(compra(2, { cancelada: true }), true);
+    const selecionada = q("button")!;
+    expect(classes(selecionada)).toEqual(expect.arrayContaining(["bg-danger/10", "border-danger", "ring-2", "ring-inset", "ring-accent-dark"]));
+    expect(classes(selecionada)).not.toContain("bg-farm-blue-soft");
+    expect(selecionada.getAttribute("aria-current")).toBe("true");
+    document.body.innerHTML = "";
+    cartao(compra(2, { cancelada: true }), false);
+    expect(classes(q("button")!)).not.toContain("ring-accent-dark");
+    expect(classes(q("button")!)).not.toContain("ring-2");
+  });
+
+  it("a ativa não tem nada de perigo (selecionada ou não)", () => {
+    for (const selecionada of [false, true]) {
+      cartao(compra(1), selecionada);
+      expect(q("button")!.innerHTML + q("button")!.getAttribute("class")).not.toContain("danger");
+      document.body.innerHTML = "";
+    }
+  });
+
   it("sem medicamentos some a linha; sem paciente: 'Sem paciente'", () => {
     cartao(compra(5, { medicamentos: [], paciente: "" }));
     expect(texto(q("button"))).toContain("Compra 05");
