@@ -272,12 +272,46 @@ describe("'compra N' casa só com o Nº, como número inteiro", () => {
     expect(compraCasaBusca(compra({ fornecedor: "Outro" }), "poros compra")).toBe(false);
   });
 
+  it.each(["compra n", "compra nº", "compra nº ", "compranº", "compra n°", "COMPRA Nº", "compra n° -", "compra #", "compra #  "])(
+    "digitando %j (ainda sem número) a lista não zera",
+    (texto) => {
+      const c = compra({ sequencia: 8, fornecedor: "Fornecedor Beta" });
+      if (texto === "compra n") expect(prepararBusca(texto)).toEqual({ numeros: [], palavras: ["n"] }); // um "n" é trecho comum
+      else {
+        expect(prepararBusca(texto)).toEqual({ numeros: [], palavras: [] });
+        expect(compraCasaBusca(compra(), texto)).toBe(true);
+      }
+      expect(compraCasaBusca(c, texto)).toBe(true);
+    },
+  );
+
+  it("cada passo de 'compra nº 8' mostra a compra 8; só no fim as outras saem", () => {
+    const oito = compra({ sequencia: 8, fornecedor: "Fornecedor Beta" });
+    const nove = compra({ sequencia: 9, fornecedor: "Fornecedor Beta" });
+    const inteiro = "compra nº 8";
+    for (let n = 1; n <= inteiro.length; n += 1) {
+      const parcial = inteiro.slice(0, n);
+      // Antes de "compra" ficar inteira, é um trecho comum (aqui não casa com nada destas compras fictícias).
+      if (n >= "compra".length) expect(compraCasaBusca(oito, parcial), parcial).toBe(true);
+    }
+    expect(compraCasaBusca(nove, "compra nº")).toBe(true);
+    expect(compraCasaBusca(nove, inteiro)).toBe(false);
+  });
+
+  it("o 'nº' pendente sai sem levar as outras palavras; longe de 'compra' ele continua valendo", () => {
+    expect(prepararBusca("poros compra nº")).toEqual({ numeros: [], palavras: ["poros"] });
+    expect(prepararBusca("compra n° poros")).toEqual({ numeros: [], palavras: ["poros"] });
+    expect(prepararBusca("recompra nº")).toEqual({ numeros: [], palavras: ["recompra", "nº"] });
+    expect(prepararBusca("poros nº")).toEqual({ numeros: [], palavras: ["poros", "nº"] });
+    expect(prepararBusca("compra nºx")).toEqual({ numeros: [], palavras: ["nºx"] });
+  });
+
   it("o que só parece 'compra N' é tratado como palavra", () => {
     expect(prepararBusca("compra 8mg")).toEqual({ numeros: [], palavras: ["8mg"] });
     expect(prepararBusca("compra 2,8")).toEqual({ numeros: [], palavras: ["2,8"] });
     expect(prepararBusca("compra 08/11")).toEqual({ numeros: [], palavras: ["08/11"] });
-    expect(prepararBusca("compra nº 8mg")).toEqual({ numeros: [], palavras: ["nº", "8mg"] });
-    expect(prepararBusca("compra nº 08/11")).toEqual({ numeros: [], palavras: ["nº", "08/11"] });
+    expect(prepararBusca("compra nº 8mg")).toEqual({ numeros: [], palavras: ["8mg"] }); // como "compra 8mg"
+    expect(prepararBusca("compra nº 08/11")).toEqual({ numeros: [], palavras: ["08/11"] }); // como "compra 08/11"
     expect(prepararBusca("recompra 8")).toEqual({ numeros: [], palavras: ["recompra", "8"] });
   });
 });

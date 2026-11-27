@@ -8,7 +8,7 @@ import { normalizeText } from "./search";
 // O que muda é o Nº DA COMPRA, comparado sempre como número inteiro ("1" não acha a compra 11):
 //  - "compra 8", "compra 08", "compra8", "compra nº 8", "compra n° 8" e "compra #8" casam SÓ com o Nº 8. São reconhecidos ANTES de
 //    separar as palavras e saem delas;
-//  - "compra" sozinha é ignorada (a tela não zera enquanto se digita "compra 8");
+//  - "compra" sozinha é ignorada, e "nº"/"n°" logo depois dela enquanto não há número (a tela não zera enquanto se digita "compra nº 8");
 //  - palavra de 1 ou 2 dígitos ("8", "08"): o Nº, ou uma DOSE no nome do medicamento ("8mg", "8 mg"). Nada mais: como trecho, "8" casaria
 //    com quase tudo (telefone nos contatos, o ".8." do número do processo, "80mg");
 //  - palavra de 3 ou 4 dígitos: o Nº, ou trecho em qualquer campo;
@@ -29,6 +29,11 @@ export function separarPalavras(texto: string): string[] {
 // não são o Nº 2 nem o Nº 8); "recompra 8" não é "compra 8".
 const COMPRA_COM_NUMERO = /(?<![\p{L}\p{N}])compra\s*(?:(?:n[º°]|#)\s*)?(\d+)(?![\p{L}\p{N}]|[^\s\p{L}\p{N}]+\p{N})/gu;
 
+// "compra nº" e "compra n°" ainda SEM número (a pessoa está digitando "compra nº 8"): o "nº" sai, para a lista não zerar no meio do
+// caminho ("compra #" já fica assim, porque "#" é só pontuação). Roda DEPOIS de tirar os "compra N" completos, então o que sobra aqui
+// não tem número de compra. Só logo depois de "compra"; "nº" sozinho continua sendo uma palavra.
+const COMPRA_NUMERO_PENDENTE = /(?<![\p{L}\p{N}])compra\s*n[º°](?!\p{L})/gu;
+
 /** O texto já preparado (uma vez por busca, e não uma vez por compra). */
 export interface TermoCompra {
   /** Os números de "compra N": cada um exige esse Nº. */
@@ -39,10 +44,12 @@ export interface TermoCompra {
 
 export function prepararBusca(texto: string): TermoCompra {
   const numeros: number[] = [];
-  const resto = normalizeText(texto).replace(COMPRA_COM_NUMERO, (_trecho, digitos: string) => {
-    numeros.push(Number(digitos));
-    return " ";
-  });
+  const resto = normalizeText(texto)
+    .replace(COMPRA_COM_NUMERO, (_trecho, digitos: string) => {
+      numeros.push(Number(digitos));
+      return " ";
+    })
+    .replace(COMPRA_NUMERO_PENDENTE, "compra ");
   return { numeros, palavras: separarPalavras(resto).filter((palavra) => palavra !== "compra") };
 }
 
