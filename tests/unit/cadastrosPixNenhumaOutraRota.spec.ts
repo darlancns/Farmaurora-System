@@ -322,7 +322,8 @@ describe("a leitura de Pagamentos (cadastroPagamentos.ts): só leitura, só por 
   });
 
   it("a rota de listas não pede a chave: obterCadastrosDePagamentos lê sem `incluirPix`", () => {
-    const trecho = /export async function obterCadastrosDePagamentos[\s\S]*?\n}\n/.exec(modulo())?.[0] ?? "";
+    // `\r?\n`: no Windows o Git grava os arquivos em CRLF. Do começo da função até o primeiro "}" sozinho no começo de uma linha (o fim dela).
+    const trecho = /export async function obterCadastrosDePagamentos[\s\S]*?\r?\n}\r?\n/.exec(modulo())?.[0] ?? "";
     expect(trecho).toContain("listarCadastro(");
     expect(trecho).not.toContain("incluirPix");
   });
