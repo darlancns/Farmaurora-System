@@ -445,7 +445,6 @@ export function validarPreCadastroCompra(corpo: unknown): ResultadoCompra<PreCad
 
 export interface ConsultaListaCompras {
   anoMes: string;
-  incluirCanceladas: boolean;
   pagina: number;
   ordem: OrdemDaLista;
   /** Vira a ordem de cabeça para baixo (`?inverter=1`). */
@@ -453,8 +452,9 @@ export interface ConsultaListaCompras {
 }
 
 /**
- * A consulta de GET /api/compras: `?ano_mes=AAAA-MM`, `?pagina=` (a partir de 1), `?incluir_canceladas=1`, `?ordem=recentes|numero` e `?inverter=1`. Parâmetro desconhecido é IGNORADO
- * (como sempre): o `?status=` que existia antes deixou de existir (o estado da compra é só ativa ou cancelada) e, se vier, não muda nada.
+ * A consulta de GET /api/compras: `?ano_mes=AAAA-MM`, `?pagina=` (a partir de 1), `?ordem=recentes|numero` e `?inverter=1`. Parâmetro desconhecido é IGNORADO
+ * (como sempre): o `?status=` e o `?incluir_canceladas=` que existiam antes deixaram de existir (a lista traz SEMPRE as canceladas junto das ativas) e,
+ * se um navegador com a versão antiga aberta os mandar, com qualquer valor, não mudam nada.
  */
 export function validarConsultaListaCompras(consulta: Record<string, unknown>, anoMesPadrao: string): ResultadoCompra<ConsultaListaCompras> {
   const mes = validarAnoMesDaConsulta(consulta.ano_mes, anoMesPadrao);
@@ -467,7 +467,7 @@ export function validarConsultaListaCompras(consulta: Record<string, unknown>, a
   if (consulta.ordem !== undefined && consulta.ordem !== "" && !isOrdemDaLista(consulta.ordem)) return falha("Ordem inválida: use recentes ou numero.");
   const ordem: OrdemDaLista = isOrdemDaLista(consulta.ordem) ? consulta.ordem : "numero";
 
-  return ok({ anoMes: mes.valor, incluirCanceladas: consulta.incluir_canceladas === "1", pagina: pagina.valor, ordem, inverter: consulta.inverter === "1" });
+  return ok({ anoMes: mes.valor, pagina: pagina.valor, ordem, inverter: consulta.inverter === "1" });
 }
 
 /** O id da compra na rota. */

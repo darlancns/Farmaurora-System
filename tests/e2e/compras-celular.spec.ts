@@ -208,10 +208,11 @@ for (const [nome, viewport] of [
       await expect(page.locator("#compras-direita-vazia")).toHaveText("O resumo aparece aqui quando você abrir uma compra.");
     });
 
-    test("a lista não tem chips de status: só 'Mostrar canceladas (N)'", async ({ page }) => {
+    test("a lista não tem chips de status, nem <label>, nem interruptor", async ({ page }) => {
       await abrir(page, viewport);
       await expect(page.locator("#compras-filtros")).toHaveCount(0);
-      await expect(page.locator("#compras-lista label")).toContainText(/Mostrar canceladas \(\d+\)/);
+      await expect(page.locator("#compras-lista label")).toHaveCount(0);
+      await expect(page.locator("#compras-lista [role=switch]")).toHaveCount(0);
     });
 
     test("estado vazio: só o texto, sem botão dentro do aviso", async ({ page }) => {

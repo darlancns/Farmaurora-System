@@ -5,7 +5,7 @@ import type { CompraDaLista, TotaisDaLista } from "../../shared/types/compra";
 import CompraCartao from "../../app/components/compras/CompraCartao.vue";
 import ComprasListaPainel from "../../app/components/compras/ComprasListaPainel.vue";
 
-// Componentes REAIS no happy-dom: o cartão e o painel esquerdo (mês, "Mostrar canceladas" com contagem, mostrar mais, vazio, teclado).
+// Componentes REAIS no happy-dom: o cartão e o painel esquerdo (mês, canceladas sempre na lista, mostrar mais, vazio, teclado).
 // Sem chips de status nem pendências. Dados fictícios (TESTE).
 
 const montados: Array<{ unmount: () => void; el: HTMLElement }> = [];
@@ -120,7 +120,6 @@ interface PropsPainel {
   totais?: TotaisDaLista;
   total?: number;
   temMais?: boolean;
-  mostrarCanceladas?: boolean;
   selecionadaId?: string | null;
   carregando?: boolean;
   erro?: string | null;
@@ -141,14 +140,12 @@ function painel(p: PropsPainel = {}) {
           totais: p.totais ?? TOTAIS,
           total: p.total ?? compras.length,
           temMais: p.temMais ?? false,
-          mostrarCanceladas: p.mostrarCanceladas ?? false,
           selecionadaId: p.selecionadaId ?? null,
           carregando: p.carregando ?? false,
           erro: p.erro ?? null,
           podeEditar: p.podeEditar ?? true,
           onAnterior: () => ev.push(["anterior"]),
           onProximo: () => ev.push(["proximo"]),
-          onMostrarCanceladas: (v: boolean) => ev.push(["canceladas", v]),
           onSelecionar: (id: string) => ev.push(["selecionar", id]),
           onNova: () => ev.push(["nova"]),
           onMostrarMais: () => ev.push(["mais"]),
@@ -177,7 +174,7 @@ describe("ComprasListaPainel: o mês e os totais", () => {
   });
 });
 
-describe("ComprasListaPainel: sem chips de status; 'Mostrar canceladas'", () => {
+describe("ComprasListaPainel: sem chips de status e sem interruptor", () => {
   it("NÃO há chips de status (nem Todas, Rascunhos, Prontas) nem a barra de filtros", () => {
     painel();
     expect(q("#compras-filtros")).toBeNull();
@@ -186,20 +183,12 @@ describe("ComprasListaPainel: sem chips de status; 'Mostrar canceladas'", () => 
     for (const proibido of ["Rascunhos", "Prontas", "Todas (", "Rasc."]) expect(t).not.toContain(proibido);
   });
 
-  it("o interruptor 'Mostrar canceladas' é um switch acessível, mostra a contagem de canceladas e avisa o novo valor", () => {
-    const ev = painel({ mostrarCanceladas: false, totais: { ativas: 5, canceladas: 4 } });
-    const sw = q<HTMLButtonElement>("#compras-mostrar-canceladas")!;
-    expect(sw.getAttribute("role")).toBe("switch");
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(sw.getAttribute("aria-label")).toBe("Mostrar canceladas");
-    expect(texto(q("#compras-lista label"))).toBe("Mostrar canceladas (4)");
-    sw.click();
-    expect(ev).toEqual([["canceladas", true]]);
-  });
-
-  it("ligado, o switch mostra aria-checked true", () => {
-    painel({ mostrarCanceladas: true });
-    expect(q("#compras-mostrar-canceladas")!.getAttribute("aria-checked")).toBe("true");
+  it("não há <label> nem interruptor na lista, nem o texto 'Mostrar canceladas' (mesmo com canceladas no mês)", () => {
+    painel({ compras: [compra(2, { cancelada: true }), compra(1)], totais: { ativas: 1, canceladas: 1 } });
+    expect(qa("#compras-lista label")).toHaveLength(0);
+    expect(qa("#compras-lista [role=switch], #compras-lista input[type=checkbox]")).toHaveLength(0);
+    expect(q("#compras-mostrar-canceladas")).toBeNull();
+    expect(texto(q("#compras-lista"))).not.toContain("Mostrar canceladas");
   });
 });
 
@@ -212,9 +201,11 @@ describe("ComprasListaPainel: cartões e seleção", () => {
     expect(ev).toEqual([["selecionar", "cmp_1"]]);
   });
 
-  it("cancelada na lista (com o interruptor ligado) mostra o selo", () => {
-    painel({ compras: [compra(2, { cancelada: true }), compra(1)], mostrarCanceladas: true });
+  it("a cancelada aparece na lista sem nada ligado, na posição recebida, com o selo", () => {
+    painel({ compras: [compra(3), compra(2, { cancelada: true }), compra(1)] });
+    expect(qa("[data-compra-cartao]").map((c) => c.id)).toEqual(["compra-cartao-cmp_3", "compra-cartao-cmp_2", "compra-cartao-cmp_1"]);
     expect(qa("[data-selo-cancelada]")).toHaveLength(1);
+    expect(q("#compra-cartao-cmp_2 [data-selo-cancelada]")).not.toBeNull();
   });
 
   it("seta para baixo e para cima movem o foco entre os cartões (e param nas pontas)", async () => {

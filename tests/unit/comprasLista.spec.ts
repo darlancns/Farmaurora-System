@@ -141,7 +141,7 @@ describe("o item da lista", () => {
   it("a lista NÃO traz valores, contatos, endereços, fornecedor, laboratório nem outros dados: nem o campo, nem o texto, em lugar nenhum da resposta", async () => {
     semearCompra({ sequencia: 1, itens: 2 });
     semearCompra({ sequencia: 2, itens: 2, cancelada: true });
-    const lista = await listarComprasDoMes("2026-11", { incluirCanceladas: true });
+    const lista = await listarComprasDoMes("2026-11");
     const texto = JSON.stringify(lista);
     for (const [campo, segredo] of Object.entries(SEGREDOS)) expect(texto, campo).not.toContain(segredo);
     expect(texto).not.toMatch(/DESPACHANTE TESTE|CONSULTOR TESTE|RESPONSAVEL TESTE|98765|87654|76543|65432/);
@@ -185,13 +185,13 @@ describe("o item da lista", () => {
 // ── O mês, a ordem e as canceladas ────────────────────────────────────────────────────────────────────────────
 
 describe("o mês e a ordem", () => {
-  it("só o mês pedido, sequencia desc, sem as canceladas por padrão", async () => {
+  it("só o mês pedido, sequencia desc, com as canceladas junto (sem pedir nada)", async () => {
     semearCompra({ sequencia: 1 });
     semearCompra({ sequencia: 2, cancelada: true });
     semearCompra({ sequencia: 3 });
     semearCompra({ sequencia: 1, anoMes: "2026-12" });
     const lista = await listarComprasDoMes("2026-11");
-    expect(sequencias(lista)).toEqual([3, 1]);
+    expect(sequencias(lista)).toEqual([3, 2, 1]);
     expect(lista.anoMes).toBe("2026-11");
     expect((await listarComprasDoMes("2026-12")).compras).toHaveLength(1);
     expect((await listarComprasDoMes("2025-01")).compras).toEqual([]);
@@ -202,14 +202,28 @@ describe("o mês e a ordem", () => {
     expect(sequencias(await listarComprasDoMes("2026-11"))).toEqual([100, 99, 12, 10, 9, 2]);
   });
 
-  it("incluirCanceladas traz as canceladas junto, na mesma ordem; cada item diz se está cancelado", async () => {
+  it("a cancelada fica no lugar do Nº dela, nos dois sentidos de 'Por número'; cada item diz se está cancelado", async () => {
     semearCompra({ sequencia: 1 });
     semearCompra({ sequencia: 2, cancelada: true });
     semearCompra({ sequencia: 3 });
-    const todas = await listarComprasDoMes("2026-11", { incluirCanceladas: true });
-    expect(sequencias(todas)).toEqual([3, 2, 1]);
-    expect(todas.compras.map((c) => c.cancelada)).toEqual([false, true, false]);
-    expect(todas.total).toBe(3);
+    const lista = await listarComprasDoMes("2026-11");
+    expect(sequencias(lista)).toEqual([3, 2, 1]);
+    expect(lista.compras.map((c) => c.cancelada)).toEqual([false, true, false]);
+    expect(lista.total).toBe(3);
+    expect(sequencias(await listarComprasDoMes("2026-11", { inverter: true }))).toEqual([1, 2, 3]);
+  });
+
+  it("em 'recentes' a cancelada entra pela versão, como qualquer outra (nem para o fim, nem para o topo)", async () => {
+    const versoes: Array<[number, boolean, string]> = [
+      [1, false, "2026-11-19T15:00:00.000Z"],
+      [2, true, "2026-11-19T14:00:00.000Z"],
+      [3, false, "2026-11-19T13:00:00.000Z"],
+    ];
+    for (const [sequencia, cancelada, versao] of versoes) {
+      const id = semearCompra({ sequencia, cancelada });
+      fake.tabelas.compras!.find((l) => l.id === id)!.updated_at = versao;
+    }
+    expect(sequencias(await listarComprasDoMes("2026-11", { ordem: "recentes" }))).toEqual([1, 2, 3]);
   });
 
   it("mês fora do formato AAAA-MM é 400", async () => {
@@ -229,19 +243,19 @@ describe("totais { ativas, canceladas }", () => {
     for (let n = 5; n <= 6; n++) semearCompra({ sequencia: n, cancelada: true });
   });
 
-  it("são do mês INTEIRO, iguais com ou sem canceladas e em qualquer página", async () => {
+  it("são do mês INTEIRO, iguais em qualquer página e visão", async () => {
     const esperado = { ativas: 4, canceladas: 2 };
-    for (const opcoes of [{}, { pagina: 2 }, { incluirCanceladas: true }, { limite: 2, pagina: 3 }, { incluirCanceladas: true, limite: 1, pagina: 5 }]) {
+    for (const opcoes of [{}, { pagina: 2 }, { limite: 2, pagina: 3 }, { limite: 1, pagina: 5 }, { ordem: "recentes" as const }]) {
       expect((await listarComprasDoMes("2026-11", opcoes)).totais, JSON.stringify(opcoes)).toEqual(esperado);
     }
   });
 
-  it("canceladas conta as canceladas (e só elas) mesmo sem pedir para listá-las; ativas não conta canceladas", async () => {
+  it("canceladas conta as canceladas (e só elas); ativas não conta canceladas; a lista e o total têm todas", async () => {
     const lista = await listarComprasDoMes("2026-11");
     expect(lista.totais.canceladas).toBe(2);
     expect(lista.totais.ativas).toBe(4);
-    expect(lista.compras.every((c) => !c.cancelada)).toBe(true);
-    expect(lista.total).toBe(4); // sem as canceladas
+    expect(lista.compras.filter((c) => c.cancelada)).toHaveLength(2);
+    expect(lista.total).toBe(6);
   });
 
   it("não misturam outro mês", async () => {
@@ -263,27 +277,19 @@ describe("paginação: 50 por vez", () => {
     for (let n = 1; n <= 130; n++) semearCompra({ sequencia: n, cancelada: n % 2 === 0 });
   });
 
-  it("130 compras (65 ativas): a lista só tem as ativas, em páginas; sem repetir nem pular; total e totais do mês todo", async () => {
+  it("130 compras (65 canceladas): página 1 e 2 com 50 (temMais), página 3 com 30; sem repetir nem pular; total e totais do mês todo", async () => {
     const p1 = await listarComprasDoMes("2026-11");
     const p2 = await listarComprasDoMes("2026-11", { pagina: 2 });
-    expect([p1.compras.length, p2.compras.length]).toEqual([50, 15]);
-    expect([p1.temMais, p2.temMais]).toEqual([true, false]);
-    expect([p1.pagina, p2.pagina]).toEqual([1, 2]);
-    expect(p1.limite).toBe(50);
-    expect([...sequencias(p1), ...sequencias(p2)]).toEqual(Array.from({ length: 65 }, (_, i) => 129 - 2 * i)); // 129, 127, ..., 1
-    for (const p of [p1, p2]) {
-      expect(p.total).toBe(65);
-      expect(p.totais).toEqual({ ativas: 65, canceladas: 65 });
-    }
-  });
-
-  it("com as canceladas: 130 compras, página 1 e 2 com 50 (temMais), página 3 com 30 (sem mais)", async () => {
-    const p1 = await listarComprasDoMes("2026-11", { incluirCanceladas: true });
-    const p2 = await listarComprasDoMes("2026-11", { incluirCanceladas: true, pagina: 2 });
-    const p3 = await listarComprasDoMes("2026-11", { incluirCanceladas: true, pagina: 3 });
+    const p3 = await listarComprasDoMes("2026-11", { pagina: 3 });
     expect([p1.compras.length, p2.compras.length, p3.compras.length]).toEqual([50, 50, 30]);
     expect([p1.temMais, p2.temMais, p3.temMais]).toEqual([true, true, false]);
+    expect([p1.pagina, p2.pagina, p3.pagina]).toEqual([1, 2, 3]);
+    expect(p1.limite).toBe(50);
     expect([...sequencias(p1), ...sequencias(p2), ...sequencias(p3)]).toEqual(Array.from({ length: 130 }, (_, i) => 130 - i));
+    for (const p of [p1, p2, p3]) {
+      expect(p.total).toBe(130);
+      expect(p.totais).toEqual({ ativas: 65, canceladas: 65 });
+    }
   });
 
   it("exatamente na borda: 50 compras não têm 'mostrar mais'; 51 têm", async () => {
@@ -296,7 +302,7 @@ describe("paginação: 50 por vez", () => {
 
   it("página além do fim: lista vazia, sem 'mostrar mais', com os totais", async () => {
     const p = await listarComprasDoMes("2026-11", { pagina: 99 });
-    expect(p).toMatchObject({ compras: [], temMais: false, total: 65, totais: { ativas: 65, canceladas: 65 } });
+    expect(p).toMatchObject({ compras: [], temMais: false, total: 130, totais: { ativas: 65, canceladas: 65 } });
   });
 });
 

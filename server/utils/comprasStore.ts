@@ -204,8 +204,6 @@ async function lerTudo<T>(acao: string, pagina: (de: number, ate: number) => Pro
 }
 
 export interface OpcoesLista {
-  /** Junto com as ativas, também as canceladas. Sem isto, só as ativas. */
-  incluirCanceladas?: boolean;
   /** A partir de 1. */
   pagina?: number;
   limite?: number;
@@ -217,8 +215,9 @@ export interface OpcoesLista {
 
 /**
  * As compras do mês (AAAA-MM de Brasília) para o painel esquerdo: do maior Nº para o menor (ou, com `ordem: "recentes"`, a mais mexida primeiro), 50 por vez
- * ("mostrar mais"). O estado é só derivado (ativa ou cancelada): o servidor lê o mês inteiro só das colunas que a linha usa (nada de
- * contatos, valores nem observações), conta os `totais` do mês TODO e devolve só a página pedida. A DIR não é consultada.
+ * ("mostrar mais"). As canceladas vêm SEMPRE, no lugar que a ordem lhes dá. O estado é só derivado (ativa ou cancelada): o servidor lê o mês
+ * inteiro só das colunas que a linha usa (nada de contatos, valores nem observações), conta os `totais` do mês TODO e devolve só a página pedida.
+ * A DIR não é consultada.
  */
 export async function listarComprasDoMes(anoMes: string, opcoes: OpcoesLista = {}): Promise<ListaCompras> {
   if (!ANO_MES_RE.test(anoMes)) throw new ComprasRegraError("Mês inválido: use AAAA-MM.", 400);
@@ -238,28 +237,28 @@ export async function listarComprasDoMes(anoMes: string, opcoes: OpcoesLista = {
   for (const i of itens) itensDe.set(i.compra_id, [...(itensDe.get(i.compra_id) ?? []), i]);
 
   const totais: TotaisDaLista = { ativas: 0, canceladas: 0 };
-  const casam: CompraDaLista[] = [];
+  const todas: CompraDaLista[] = [];
   // O maior número do mês, contando TAMBÉM as canceladas (elas continuam ocupando o número): é de onde sai a sugestão do próximo.
   const maiorSequencia = rows.reduce((maior, r) => Math.max(maior, r.sequencia), 0);
   for (const row of rows) {
     const item = montarCompraDaLista(row, itensDe.get(row.id) ?? []);
     if (item.cancelada) totais.canceladas += 1;
     else totais.ativas += 1;
-    if (!item.cancelada || opcoes.incluirCanceladas === true) casam.push(item);
+    todas.push(item);
   }
 
   // A leitura já veio em sequencia desc; a visão escolhida (e o sentido) reordena com o MESMO comparador do cliente. A página é uma fatia, e
   // `temMais` diz se sobrou alguma depois dela.
-  casam.sort(compararDaLista(opcoes.ordem ?? "numero", opcoes.inverter === true));
+  todas.sort(compararDaLista(opcoes.ordem ?? "numero", opcoes.inverter === true));
   const de = (pagina - 1) * limite;
   return {
     anoMes,
     maiorSequencia,
-    compras: casam.slice(de, de + limite),
+    compras: todas.slice(de, de + limite),
     pagina,
     limite,
-    temMais: casam.length > de + limite,
-    total: casam.length,
+    temMais: todas.length > de + limite,
+    total: todas.length,
     totais,
   };
 }

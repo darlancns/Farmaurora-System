@@ -135,17 +135,16 @@ function servidor(inicial: CompraDaLista[], tamanhoPagina = 50) {
       if (segurar) await segurar;
       if (falha) throw falha;
       const ordenadas = todas.filter((c) => c.anoMes === p.anoMes).sort(compararDaLista(p.ordem ?? "numero", p.inverter === true));
-      const casam = ordenadas.filter((c) => p.incluirCanceladas || !c.cancelada);
       const de = (p.pagina - 1) * tamanhoPagina;
       const totais: TotaisDaLista = { ativas: ordenadas.filter((c) => !c.cancelada).length, canceladas: ordenadas.filter((c) => c.cancelada).length };
       const r: ListaCompras = {
         anoMes: p.anoMes,
         maiorSequencia: ordenadas.reduce((m, c) => Math.max(m, c.sequencia), 0),
-        compras: casam.slice(de, de + tamanhoPagina),
+        compras: ordenadas.slice(de, de + tamanhoPagina),
         pagina: p.pagina,
         limite: tamanhoPagina,
-        temMais: casam.length > de + tamanhoPagina,
-        total: casam.length,
+        temMais: ordenadas.length > de + tamanhoPagina,
+        total: ordenadas.length,
         totais,
       };
       return r;
@@ -269,7 +268,7 @@ describe("atualizar: a releitura em silêncio da lista", () => {
     vistos.push(m.carregando.value);
     await p;
     expect(vistos).toEqual([false]);
-    expect(numeros(m.compras.value)).toEqual([9, 1]);
+    expect(numeros(m.compras.value)).toEqual([9, 2, 1]); // a cancelada vem junto
     expect(m.totais.value).toEqual({ ativas: 2, canceladas: 1 });
     expect(m.maiorSequencia.value).toBe(9);
     expect(m.erro.value).toBeNull();
@@ -377,12 +376,12 @@ describe("atualizar: a releitura em silêncio da lista", () => {
     expect(m.temMais.value).toBe(true);
   });
 
-  it("respeita a visão escolhida e o filtro de canceladas", async () => {
+  it("respeita a visão escolhida, com a cancelada junto", async () => {
     const s = servidor([item(1, 1), item(2, 2, { cancelada: true })]);
-    const m = useComprasMes({ mes: "2026-11", api: s.api, ordem: "numero", inverter: true, mostrarCanceladas: true });
+    const m = useComprasMes({ mes: "2026-11", api: s.api, ordem: "numero", inverter: true });
     await m.carregar();
     await m.atualizar();
-    expect(s.chamadas.at(-1)).toMatchObject({ ordem: "numero", inverter: true, incluirCanceladas: true });
+    expect(s.chamadas.at(-1)).toMatchObject({ ordem: "numero", inverter: true });
     expect(numeros(m.compras.value)).toEqual([1, 2]);
   });
 });

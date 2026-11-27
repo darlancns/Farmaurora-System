@@ -422,20 +422,34 @@ describe("GET /api/compras (lista)", () => {
     }
   });
 
-  it("canceladas só aparecem com ?incluir_canceladas=1, e os totais contam as duas", async () => {
+  it("as canceladas vêm sempre, sem pedir nada, e os totais contam as duas", async () => {
     const c = await criarCompraDireta();
     await criarCompraDireta();
     h.params = { id: c.id };
     await chamar(cancelarPost, adm);
     h.query = { ano_mes: c.anoMes };
-    const sem = await chamar<{ compras: unknown[]; total: number; totais: unknown }>(listaGet, adm);
-    expect(sem.compras).toHaveLength(1);
-    expect(sem.total).toBe(1);
-    expect(sem.totais).toEqual({ ativas: 1, canceladas: 1 });
-    h.query = { ano_mes: c.anoMes, incluir_canceladas: "1" };
-    const com = await chamar<{ compras: unknown[]; total: number }>(listaGet, adm);
-    expect(com.compras).toHaveLength(2);
-    expect(com.total).toBe(2);
+    const r = await chamar<{ compras: Array<{ id: string; cancelada: boolean }>; total: number; totais: unknown }>(listaGet, adm);
+    expect(r.compras).toHaveLength(2);
+    expect(r.compras.find((x) => x.id === c.id)?.cancelada).toBe(true);
+    expect(r.total).toBe(2);
+    expect(r.totais).toEqual({ ativas: 1, canceladas: 1 });
+  });
+
+  it("?incluir_canceladas= (que saiu) é IGNORADO com QUALQUER valor: um navegador com a versão antiga recebe a mesma resposta, sem 400", async () => {
+    const c = await criarCompraDireta();
+    await criarCompraDireta();
+    h.params = { id: c.id };
+    await chamar(cancelarPost, adm);
+    h.query = { ano_mes: c.anoMes };
+    const sem = await chamar<{ compras: unknown[] }>(listaGet, adm);
+    expect(sem.compras).toHaveLength(2);
+    for (const valor of ["1", "0", "false", "true", "", "lixo", ["1", "0"]]) {
+      h.query = { ano_mes: c.anoMes, incluir_canceladas: valor };
+      expect(await chamar(listaGet, adm), JSON.stringify(valor)).toEqual(sem);
+    }
+    // A URL exata que o cliente antigo monta com o interruptor ligado.
+    h.query = { ano_mes: c.anoMes, incluir_canceladas: "1", ordem: "recentes" };
+    expect((await chamar<{ compras: unknown[] }>(listaGet, adm)).compras).toHaveLength(2);
   });
 });
 

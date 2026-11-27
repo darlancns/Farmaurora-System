@@ -317,14 +317,18 @@ describe("consulta e rota", () => {
     }
   });
 
-  it("a lista: padrão (mês atual, página 1, sem canceladas); ?pagina e ?incluir_canceladas=1; o ?status= que saiu é IGNORADO", () => {
-    expect(validarConsultaListaCompras({}, "2026-11")).toEqual({ ok: true, valor: { anoMes: "2026-11", incluirCanceladas: false, pagina: 1, ordem: "numero", inverter: false } });
+  it("a lista: padrão (mês atual, página 1); ?pagina; o ?incluir_canceladas= e o ?status= que saíram são IGNORADOS", () => {
+    const padrao = { ok: true, valor: { anoMes: "2026-11", pagina: 1, ordem: "numero", inverter: false } };
+    expect(validarConsultaListaCompras({}, "2026-11")).toEqual(padrao);
     expect(validarConsultaListaCompras({ ano_mes: "2026-10", pagina: "3", incluir_canceladas: "1" }, "2026-11")).toEqual({
       ok: true,
-      valor: { anoMes: "2026-10", incluirCanceladas: true, pagina: 3, ordem: "numero", inverter: false },
+      valor: { anoMes: "2026-10", pagina: 3, ordem: "numero", inverter: false },
     });
+    for (const incluir_canceladas of ["1", "0", "false", "", "lixo", ["1", "0"], 1]) {
+      expect(validarConsultaListaCompras({ incluir_canceladas }, "2026-11"), JSON.stringify(incluir_canceladas)).toEqual(padrao);
+    }
     for (const status of ["pronta", "rascunho", "parcial", "encaminhada", "cancelada", "lixo", ["a", "b"], 1]) {
-      expect(validarConsultaListaCompras({ status }, "2026-11"), String(status)).toEqual({ ok: true, valor: { anoMes: "2026-11", incluirCanceladas: false, pagina: 1, ordem: "numero", inverter: false } });
+      expect(validarConsultaListaCompras({ status }, "2026-11"), String(status)).toEqual(padrao);
     }
     for (const ruim of [{ pagina: "0" }, { pagina: "-1" }, { pagina: "1.5" }, { pagina: "x" }, { pagina: ["1", "2"] }, { ano_mes: "2026-13" }]) {
       expect(validarConsultaListaCompras(ruim, "2026-11").ok, JSON.stringify(ruim)).toBe(false);

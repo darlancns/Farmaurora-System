@@ -18,7 +18,7 @@ import { useComprasMes, type ApiListaCompras, type ComprasMes } from "./useCompr
 //    e nasce no MÊS DA LISTA (o seletor da esquerda): Outubro na tela, compra de outubro, com a sugestão e a unicidade de outubro;
 //  - ANTES de trocar de compra, de mês, criar, duplicar ou cancelar, o salvamento pendente é descarregado (flush); se falhar, a
 //    pessoa é avisada e NADA troca em silêncio;
-//  - mês e compra abertos vão na URL (?mes, ?id, ?canceladas; um ?status antigo é ignorado); id de uma compra de outro mês abre no mês dela;
+//  - mês e compra abertos vão na URL (?mes, ?id; um ?status ou ?canceladas antigo é ignorado); id de uma compra de outro mês abre no mês dela;
 //  - depois de cada salvamento a lista é atualizada com o que o servidor devolveu (sem reler o mês).
 
 export interface ApiAcoesCompra {
@@ -111,7 +111,6 @@ export interface ComprasPagina {
   selecionar: (id: string) => Promise<void>;
   mesAnterior: () => Promise<void>;
   mesSeguinte: () => Promise<void>;
-  definirMostrarCanceladas: (valor: boolean) => Promise<void>;
   /** "Mais recentes" / "Por número": troca a visão, lembra a escolha no navegador e relê a lista (a compra aberta não é tocada). */
   definirOrdem: (ordem: OrdemDaLista) => Promise<void>;
   /** "Por número": inverte o sentido (e lembra). */
@@ -139,7 +138,7 @@ export interface ComprasPagina {
 
 export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
   const inicial = lerQueryCompras(opcoes.query);
-  const lista = useComprasMes({ mes: inicial.mes ?? undefined, mostrarCanceladas: inicial.canceladas, api: opcoes.apiLista, agora: opcoes.agora });
+  const lista = useComprasMes({ mes: inicial.mes ?? undefined, api: opcoes.apiLista, agora: opcoes.agora });
   const acoes = opcoes.apiAcoes ?? apiAcoesPadrao;
   const selecionadaId = ref<string | null>(null);
   const aba = ref<AbaCompras>(abaInicial(inicial.aba, inicial.id !== null));
@@ -157,9 +156,9 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
     aoApagada: (compra) => lista.removerCompra(compra.id, compra.cancelada),
   });
 
-  // A URL acompanha o mês, a compra aberta e o filtro.
-  watch([lista.mes, selecionadaId, lista.mostrarCanceladas, aba], () => {
-    opcoes.gravarUrl(montarQueryCompras({ mes: lista.mes.value, id: selecionadaId.value, canceladas: lista.mostrarCanceladas.value, aba: aba.value }));
+  // A URL acompanha o mês, a compra aberta e a aba.
+  watch([lista.mes, selecionadaId, aba], () => {
+    opcoes.gravarUrl(montarQueryCompras({ mes: lista.mes.value, id: selecionadaId.value, aba: aba.value }));
   });
 
   /** Descarrega o salvamento pendente; se não deu, avisa e devolve false (quem chama não troca nada). */
@@ -210,7 +209,7 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
     }
     await lista.carregar();
     // Grava na URL o ponto de partida (o mês sempre), mesmo que nada tenha mudado desde que a página abriu.
-    opcoes.gravarUrl(montarQueryCompras({ mes: lista.mes.value, id: selecionadaId.value, canceladas: lista.mostrarCanceladas.value, aba: aba.value }));
+    opcoes.gravarUrl(montarQueryCompras({ mes: lista.mes.value, id: selecionadaId.value, aba: aba.value }));
   }
 
   async function selecionar(id: string): Promise<void> {
@@ -233,10 +232,6 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
 
   const mesAnterior = (): Promise<void> => trocarMes(() => lista.mesAnterior());
   const mesSeguinte = (): Promise<void> => trocarMes(() => lista.mesSeguinte());
-
-  async function definirMostrarCanceladas(valor: boolean): Promise<void> {
-    await lista.definirMostrarCanceladas(valor);
-  }
 
   const lembrarOrdem = (): void => gravarOrdem(opcoes.armazenamento, opcoes.chaveDaOrdem?.() ?? "", { ordem: lista.ordem.value, inverter: lista.inverter.value });
 
@@ -430,7 +425,6 @@ export function useComprasPagina(opcoes: OpcoesComprasPagina): ComprasPagina {
     selecionar,
     mesAnterior,
     mesSeguinte,
-    definirMostrarCanceladas,
     definirOrdem,
     alternarSentido,
     atualizarLista,

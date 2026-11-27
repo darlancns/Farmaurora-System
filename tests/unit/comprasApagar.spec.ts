@@ -289,17 +289,16 @@ describe("useCompraEditor: outra pessoa apagou a compra (o salvamento leva 404)"
 function mundoDaPagina(inicial: Compra[]) {
   const banco = new Map<string, Compra>(inicial.map((c) => [c.id, c]));
   const chamadas: string[] = [];
-  const listar = vi.fn(async (p: { anoMes: string; incluirCanceladas: boolean; pagina: number; ordem?: "recentes" | "numero"; inverter?: boolean }): Promise<ListaCompras> => {
+  const listar = vi.fn(async (p: { anoMes: string; pagina: number; ordem?: "recentes" | "numero"; inverter?: boolean }): Promise<ListaCompras> => {
     const itens = [...banco.values()].filter((c) => c.anoMes === p.anoMes).map((c) => itemDaLista({ ...c, atualizadoEm: c.updatedAt })).sort(compararDaLista(p.ordem ?? "numero", p.inverter === true));
-    const casam = itens.filter((i) => p.incluirCanceladas || !i.cancelada);
     return {
       anoMes: p.anoMes,
       maiorSequencia: itens.reduce((m, c) => Math.max(m, c.sequencia), 0),
-      compras: casam,
+      compras: itens,
       pagina: 1,
       limite: 50,
       temMais: false,
-      total: casam.length,
+      total: itens.length,
       totais: { ativas: itens.filter((i) => !i.cancelada).length, canceladas: itens.filter((i) => i.cancelada).length },
     };
   });

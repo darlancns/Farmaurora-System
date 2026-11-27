@@ -5,7 +5,7 @@ import { montarCompraDaLista } from "../../server/utils/compraMappers";
 import { montarUrlLista, useComprasMes, type ApiListaCompras, type ParametrosLista } from "../../app/composables/useComprasMes";
 import { compraVaziaDeTeste, itemDeTeste } from "./helpers/compraFixtures";
 
-// useComprasMes: mês de Brasília, filtro "Mostrar canceladas", totais {ativas, canceladas}, "mostrar mais" e a atualização do cartão
+// useComprasMes: mês de Brasília, canceladas sempre na lista, totais {ativas, canceladas}, "mostrar mais" e a atualização do cartão
 // logo depois de salvar. API simulada (sem rede). Dados fictícios (TESTE).
 
 const item = (sequencia: number, cancelada = false, extra: Partial<CompraDaLista> = {}): CompraDaLista => ({
@@ -32,15 +32,14 @@ function servidor(porMes: Record<string, CompraDaLista[]>, tamanhoPagina = 50) {
     listar: async (p) => {
       chamadas.push(p);
       const todas = [...(porMes[p.anoMes] ?? [])].sort(compararDaLista(p.ordem ?? "numero", p.inverter === true));
-      const casam = todas.filter((c) => p.incluirCanceladas || !c.cancelada);
       const de = (p.pagina - 1) * tamanhoPagina;
       const r: ListaCompras = {
         anoMes: p.anoMes,
-        compras: casam.slice(de, de + tamanhoPagina),
+        compras: todas.slice(de, de + tamanhoPagina),
         pagina: p.pagina,
         limite: tamanhoPagina,
-        temMais: casam.length > de + tamanhoPagina,
-        total: casam.length,
+        temMais: todas.length > de + tamanhoPagina,
+        total: todas.length,
         totais: totaisDe(todas),
         maiorSequencia: todas.reduce((m, c) => Math.max(m, c.sequencia), 0),
       };
@@ -81,7 +80,7 @@ describe("carregar, totais e 'N compras'", () => {
     const compras = [item(1), item(2), item(3), item(4), item(5, true), item(6, true)];
     const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": compras }).api });
     await m.carregar();
-    expect(m.compras.value.map((c) => c.sequencia)).toEqual([4, 3, 2, 1]); // sem as canceladas
+    expect(m.compras.value.map((c) => c.sequencia)).toEqual([6, 5, 4, 3, 2, 1]); // as canceladas vêm junto
     expect(m.totais.value).toEqual({ ativas: 4, canceladas: 2 });
     expect(m.totalDoMes.value).toBe(4);
     expect(m.carregando.value).toBe(false);
@@ -94,7 +93,7 @@ describe("carregar, totais e 'N compras'", () => {
     await m.carregar();
     expect("status" in m).toBe(false);
     expect("definirStatus" in m).toBe(false);
-    expect(Object.keys(s.chamadas[0]!).sort()).toEqual(["anoMes", "incluirCanceladas", "inverter", "ordem", "pagina"]);
+    expect(Object.keys(s.chamadas[0]!).sort()).toEqual(["anoMes", "inverter", "ordem", "pagina"]);
   });
 
   it("falha na leitura: erro com a mensagem, sem derrubar o que já estava", async () => {
@@ -146,33 +145,31 @@ describe("mês anterior e próximo", () => {
   });
 });
 
-describe("'Mostrar canceladas'", () => {
-  const compras = [item(1), item(2), item(3), item(4), item(5, true)];
+describe("as canceladas estão sempre na lista (não há interruptor)", () => {
+  const compras = [item(1), item(2), item(3, true), item(4), item(5)];
 
-  it("sem o interruptor, só as ativas; os totais são do mês inteiro", async () => {
+  it("aparecem sem pedir nada, e o estado não tem filtro de canceladas", async () => {
     const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": compras }).api });
     await m.carregar();
-    expect(m.compras.value.map((c) => c.sequencia)).toEqual([4, 3, 2, 1]);
-    expect(m.total.value).toBe(4);
-    expect(m.totais.value).toEqual({ ativas: 4, canceladas: 1 });
-  });
-
-  it("ligar pede incluir_canceladas, volta à página 1 e traz as canceladas junto", async () => {
-    const s = servidor({ "2026-11": compras });
-    const m = useComprasMes({ mes: "2026-11", api: s.api });
-    await m.definirMostrarCanceladas(true);
-    expect(s.chamadas.at(-1)).toMatchObject({ incluirCanceladas: true, pagina: 1 });
-    expect(m.compras.value.map((c) => c.sequencia)).toEqual([5, 4, 3, 2, 1]);
+    expect(m.compras.value.filter((c) => c.cancelada).map((c) => c.sequencia)).toEqual([3]);
     expect(m.total.value).toBe(5);
-    await m.definirMostrarCanceladas(false);
-    expect(m.compras.value).toHaveLength(4);
+    expect("mostrarCanceladas" in m).toBe(false);
+    expect("definirMostrarCanceladas" in m).toBe(false);
   });
 
-  it("repetir o mesmo valor não relê", async () => {
-    const s = servidor({ "2026-11": compras });
-    const m = useComprasMes({ mes: "2026-11", mostrarCanceladas: true, api: s.api });
-    await m.definirMostrarCanceladas(true);
-    expect(s.chamadas).toEqual([]);
+  it("'Por número': a cancelada fica no lugar do Nº dela, nos dois sentidos", async () => {
+    const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": compras }).api, ordem: "numero" });
+    await m.carregar();
+    expect(m.compras.value.map((c) => [c.sequencia, c.cancelada])).toEqual([[5, false], [4, false], [3, true], [2, false], [1, false]]);
+    await m.alternarSentido();
+    expect(m.compras.value.map((c) => c.sequencia)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("'Mais recentes': a cancelada entra pela versão dela, como qualquer outra (nem para o fim, nem para o topo)", async () => {
+    const comVersao = (sequencia: number, hora: number, cancelada = false): CompraDaLista => ({ ...item(sequencia, cancelada), atualizadoEm: `2026-11-19T${hora}:00:00.000Z` });
+    const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": [comVersao(1, 15), comVersao(2, 14, true), comVersao(3, 13)] }).api, ordem: "recentes" });
+    await m.carregar();
+    expect(m.compras.value.map((c) => c.sequencia)).toEqual([1, 2, 3]);
   });
 });
 
@@ -203,12 +200,12 @@ describe("mostrar mais (50 em 50)", () => {
     expect(s.chamadas.map((c) => c.pagina)).toEqual([1, 2]);
   });
 
-  it("trocar o 'Mostrar canceladas' volta para a página 1", async () => {
+  it("trocar a visão volta para a página 1", async () => {
     const s = servidor({ "2026-11": cento }, 50);
-    const m = useComprasMes({ mes: "2026-11", api: s.api });
+    const m = useComprasMes({ mes: "2026-11", api: s.api, ordem: "numero" });
     await m.carregar();
     await m.mostrarMais();
-    await m.definirMostrarCanceladas(true);
+    await m.definirOrdem("recentes");
     expect(s.chamadas.at(-1)!.pagina).toBe(1);
     expect(m.compras.value).toHaveLength(50);
   });
@@ -254,18 +251,22 @@ describe("aplicarCompra: o cartão e os totais refletem o que acabou de ser salv
     m.aplicarCompra(compraCompleta({ id: "cmp_2", sequencia: 2, cancelada: true }));
     expect(m.totais.value).toEqual({ ativas: 2, canceladas: 1 });
     expect(m.totalDoMes.value).toBe(2);
-    // Sem 'mostrar canceladas', o cartão sai da lista.
-    expect(m.compras.value.map((c) => c.sequencia)).toEqual([3, 1]);
-    expect(m.total.value).toBe(2);
   });
 
-  it("com 'mostrar canceladas' ligado o cartão fica, como cancelada", async () => {
-    const m = useComprasMes({ mes: "2026-11", mostrarCanceladas: true, api: servidor({ "2026-11": [item(1), item(2)] }).api });
+  it("a compra cancelada CONTINUA na lista, como cancelada, no mesmo lugar em 'Por número'; o total não cai", async () => {
+    const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": [item(1), item(2), item(3)] }).api, ordem: "numero" });
     await m.carregar();
     m.aplicarCompra(compraCompleta({ id: "cmp_2", sequencia: 2, cancelada: true }));
     expect(m.compras.value.find((c) => c.id === "cmp_2")).toMatchObject({ cancelada: true });
-    expect(m.compras.value).toHaveLength(2);
-    expect(m.total.value).toBe(2);
+    expect(m.compras.value.map((c) => c.sequencia)).toEqual([3, 2, 1]);
+    expect(m.total.value).toBe(3);
+  });
+
+  it("em 'Mais recentes', cancelar é uma mudança como outra: o cartão continua na lista e sobe (a versão dele é a mais nova)", async () => {
+    const m = await aberto([item(1), item(2), item(3)]);
+    m.aplicarCompra(compraCompleta({ id: "cmp_2", sequencia: 2, cancelada: true }));
+    expect(m.compras.value.map((c) => [c.sequencia, c.cancelada])).toEqual([[2, true], [3, false], [1, false]]);
+    expect(m.total.value).toBe(3);
   });
 
   it("compra NOVA entra no topo (sequencia maior), soma nas ativas e no total", async () => {
@@ -305,10 +306,11 @@ describe("aplicarCompra: o cartão e os totais refletem o que acabou de ser salv
 });
 
 describe("montarUrlLista", () => {
-  it("mês, e só o que foi pedido: incluir_canceladas e página (a partir da 2ª); nunca status", () => {
-    expect(montarUrlLista({ anoMes: "2026-11", incluirCanceladas: false, pagina: 1 })).toBe("/api/compras?ano_mes=2026-11");
-    expect(montarUrlLista({ anoMes: "2026-11", incluirCanceladas: true, pagina: 3 })).toBe("/api/compras?ano_mes=2026-11&incluir_canceladas=1&pagina=3");
+  it("mês, e só o que foi pedido: página (a partir da 2ª); nunca status nem incluir_canceladas", () => {
+    expect(montarUrlLista({ anoMes: "2026-11", pagina: 1 })).toBe("/api/compras?ano_mes=2026-11");
+    expect(montarUrlLista({ anoMes: "2026-11", pagina: 3 })).toBe("/api/compras?ano_mes=2026-11&pagina=3");
+    expect(montarUrlLista({ anoMes: "2026-11", pagina: 1, incluirCanceladas: true } as unknown as ParametrosLista)).not.toContain("canceladas");
     // Mesmo que alguém passe `status` por engano (JS puro), a URL não o leva.
-    expect(montarUrlLista({ anoMes: "2026-11", incluirCanceladas: false, pagina: 1, status: "pronta" } as unknown as ParametrosLista)).not.toContain("status");
+    expect(montarUrlLista({ anoMes: "2026-11", pagina: 1, status: "pronta" } as unknown as ParametrosLista)).not.toContain("status");
   });
 });

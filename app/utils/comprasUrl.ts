@@ -2,15 +2,14 @@ import { anoMesValido } from "#shared/utils/compraMes";
 import { idDaCompraValido } from "#shared/utils/compraValidacao";
 import { abaValida, type AbaCompras } from "./comprasAbas";
 
-// A URL da página Compras: ?mes=AAAA-MM&id=...&canceladas=1&aba=lista|formulario|resumo (a aba só vale abaixo de lg). Recarregar a página (ou colar o link) volta ao mesmo lugar.
-// Tudo o que vem da URL é conferido (formato do mês e do id): lixo é ignorado, nunca vira pedido ao servidor. Não há filtro por status: um link antigo com ?status=... é ignorado (a chave nem é lida) e a próxima gravação da URL a descarta.
+// A URL da página Compras: ?mes=AAAA-MM&id=...&aba=lista|formulario|resumo (a aba só vale abaixo de lg). Recarregar a página (ou colar o link) volta ao mesmo lugar.
+// Tudo o que vem da URL é conferido (formato do mês e do id): lixo é ignorado, nunca vira pedido ao servidor. Não há filtro por status nem por canceladas: um link antigo com ?status=... ou ?canceladas=1 é ignorado (as chaves nem são lidas) e a próxima gravação da URL as descarta.
 
 export interface EstadoUrlCompras {
   /** O mês ("AAAA-MM"); null = o corrente de Brasília. */
   mes: string | null;
   /** A compra aberta; null = nenhuma. */
   id: string | null;
-  canceladas: boolean;
   /** A aba do celular; null = não veio (ou veio lixo). No desktop é ignorada. */
   aba: AbaCompras | null;
 }
@@ -24,16 +23,14 @@ export function lerQueryCompras(query: Record<string, unknown>): EstadoUrlCompra
   return {
     mes: anoMesValido(mes) ? mes : null,
     id: idDaCompraValido(id) ? id : null,
-    canceladas: primeiro(query.canceladas) === "1",
     aba: abaValida(aba) ? aba : null,
   };
 }
 
 /** A query a gravar na URL: o mês sempre; o resto só quando está em uso. */
-export function montarQueryCompras(estado: { mes: string; id: string | null; canceladas: boolean; aba?: AbaCompras | null }): Record<string, string> {
+export function montarQueryCompras(estado: { mes: string; id: string | null; aba?: AbaCompras | null }): Record<string, string> {
   const query: Record<string, string> = { mes: estado.mes };
   if (estado.id) query.id = estado.id;
-  if (estado.canceladas) query.canceladas = "1";
   if (estado.aba) query.aba = estado.aba;
   return query;
 }

@@ -4,17 +4,16 @@ import { compararDaLista, itemDaLista, ORDEM_PADRAO_DA_LISTA, type OrdemDaLista 
 import { anoMesAtualBrasilia, anoMesValido, rotuloDoMes, somarMeses } from "#shared/utils/compraMes";
 import { apiFetch } from "../utils/apiFetch";
 
-// A lista de compras do mês (painel esquerdo): o mês (de BRASÍLIA), a visão ("Mais recentes" ou "Por número"), o filtro "Mostrar canceladas", os totais {ativas, canceladas}, o
+// A lista de compras do mês (painel esquerdo): o mês (de BRASÍLIA), a visão ("Mais recentes" ou "Por número"), os totais {ativas, canceladas}, o
 // "mostrar mais" de 50 em 50 e a atualização do cartão logo depois de salvar. Não há filtro por status: a compra é ATIVA ou CANCELADA
-// (derivado de `cancelada`). O mês e o filtro são do estado daqui; a página os põe na URL (comprasUrl.ts).
+// (derivado de `cancelada`) e a lista traz SEMPRE as duas. O mês é estado daqui; a página o põe na URL (comprasUrl.ts).
 //
 // COMO A LISTA ACOMPANHA O QUE FOI SALVO (decisão): depois de cada salvamento a página chama `aplicarCompra(compra)` com a compra que o
 // servidor devolveu. O cartão e os totais são refeitos LOCALMENTE com as mesmas funções puras do servidor (`itemDaLista`: paciente,
-// medicamentos e ordens saem iguais) — sem reler o mês a cada pausa na digitação. A lista de verdade volta do servidor ao trocar de mês, de filtro ou ao recarregar (`carregar`).
+// medicamentos e ordens saem iguais) — sem reler o mês a cada pausa na digitação. A lista de verdade volta do servidor ao trocar de mês, de visão ou ao recarregar (`carregar`).
 
 export interface ParametrosLista {
   anoMes: string;
-  incluirCanceladas: boolean;
   pagina: number;
   /** A visão da lista (sem ela, o servidor usa "numero"). */
   ordem?: OrdemDaLista;
@@ -27,7 +26,6 @@ export interface ApiListaCompras {
 
 export function montarUrlLista(p: ParametrosLista): string {
   const q = new URLSearchParams({ ano_mes: p.anoMes });
-  if (p.incluirCanceladas) q.set("incluir_canceladas", "1");
   if (p.pagina > 1) q.set("pagina", String(p.pagina));
   if (p.ordem !== undefined) q.set("ordem", p.ordem);
   if (p.inverter === true) q.set("inverter", "1");
@@ -41,7 +39,6 @@ const apiPadrao: ApiListaCompras = {
 export interface OpcoesUseComprasMes {
   /** O mês inicial ("AAAA-MM"); sem ele, o mês corrente de BRASÍLIA. */
   mes?: string;
-  mostrarCanceladas?: boolean;
   /** A visão inicial (a preferência salva); sem ela, "Mais recentes". */
   ordem?: OrdemDaLista;
   inverter?: boolean;
@@ -54,14 +51,13 @@ const totaisZerados = (): TotaisDaLista => ({ ativas: 0, canceladas: 0 });
 
 export interface ComprasMes {
   mes: Ref<string>;
-  mostrarCanceladas: Ref<boolean>;
   /** A visão da lista: "recentes" (a versão mais nova primeiro) ou "numero" (do maior para o menor). */
   ordem: Ref<OrdemDaLista>;
   /** Só com "numero": do menor para o maior. */
   inverter: Ref<boolean>;
   compras: Ref<CompraDaLista[]>;
   totais: Ref<TotaisDaLista>;
-  /** Quantas compras casam com o filtro (todas as páginas). */
+  /** Quantas compras a lista do mês tem (todas as páginas, as canceladas inclusive). */
   total: Ref<number>;
   temMais: Ref<boolean>;
   carregando: Ref<boolean>;
@@ -79,7 +75,6 @@ export interface ComprasMes {
   irParaMes: (anoMes: string) => Promise<void>;
   mesAnterior: () => Promise<void>;
   mesSeguinte: () => Promise<void>;
-  definirMostrarCanceladas: (valor: boolean) => Promise<void>;
   /** Troca a visão e relê a lista. */
   definirOrdem: (ordem: OrdemDaLista) => Promise<void>;
   /** "Por número": do maior para o menor <-> do menor para o maior. */
@@ -93,7 +88,7 @@ export interface ComprasMes {
   aplicarCompra: (compra: Compra, opcoes?: { nova?: boolean }) => void;
   /**
    * A compra foi APAGADA (por esta pessoa ou por outra): sai do cartão e dos totais do mês. `cancelada` (se a compra estava cancelada) ajuda quando ela não está na
-   * lista (aberta por link, ou cancelada com "Mostrar canceladas" desligado). Id que a lista não conhece e sem essa dica: não faz nada.
+   * lista (aberta por link, ou numa página ainda não lida). Id que a lista não conhece e sem essa dica: não faz nada.
    */
   removerCompra: (id: string, cancelada?: boolean) => void;
 }
@@ -101,7 +96,6 @@ export interface ComprasMes {
 export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
   const api = opcoes.api ?? apiPadrao;
   const mes = ref<string>(anoMesValido(opcoes.mes) ? opcoes.mes : anoMesAtualBrasilia(opcoes.agora?.()));
-  const mostrarCanceladas = ref<boolean>(opcoes.mostrarCanceladas === true);
   const ordem = ref<OrdemDaLista>(opcoes.ordem ?? ORDEM_PADRAO_DA_LISTA);
   const inverter = ref<boolean>(opcoes.inverter === true);
 
@@ -123,7 +117,7 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
   let mudancasLocais = 0;
   let atualizando = false;
 
-  const parametros = (p: number): ParametrosLista => ({ anoMes: mes.value, incluirCanceladas: mostrarCanceladas.value, pagina: p, ordem: ordem.value, inverter: inverter.value });
+  const parametros = (p: number): ParametrosLista => ({ anoMes: mes.value, pagina: p, ordem: ordem.value, inverter: inverter.value });
   const comparador = (): ((a: CompraDaLista, b: CompraDaLista) => number) => compararDaLista(ordem.value, inverter.value);
 
   async function carregar(): Promise<void> {
@@ -170,10 +164,10 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
     }
   }
 
-  /** Lê o maior número do mês pedido (a lista dele, sem filtro de canceladas: o número delas continua ocupado). Falhou: null. */
+  /** Lê o maior número do mês pedido (as canceladas contam: o número delas continua ocupado). Falhou: null. */
   async function consultarMaiorSequencia(anoMes: string): Promise<number | null> {
     try {
-      const r = await api.listar({ anoMes, incluirCanceladas: true, pagina: 1 });
+      const r = await api.listar({ anoMes, pagina: 1 });
       return r.maiorSequencia;
     } catch {
       return anoMes === mes.value && !carregando.value && erro.value === null ? maiorSequencia.value : null;
@@ -237,15 +231,6 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
   const mesAnterior = (): Promise<void> => irParaMes(somarMeses(mes.value, -1));
   const mesSeguinte = (): Promise<void> => irParaMes(somarMeses(mes.value, 1));
 
-  async function definirMostrarCanceladas(valor: boolean): Promise<void> {
-    if (mostrarCanceladas.value === valor) return;
-    mostrarCanceladas.value = valor;
-    await carregar();
-  }
-
-  // A mesma regra do servidor: as canceladas só aparecem com o interruptor "Mostrar canceladas".
-  const casaComOFiltro = (item: CompraDaLista): boolean => mostrarCanceladas.value || !item.cancelada;
-
   function aplicarCompra(compra: Compra, aplicacao: { nova?: boolean } = {}): void {
     if (compra.anoMes !== mes.value) return;
     mudancasLocais += 1;
@@ -267,18 +252,13 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
     if (compra.sequencia > maiorSequencia.value) maiorSequencia.value = compra.sequencia;
 
     if (posicaoNaLista >= 0) {
-      if (casaComOFiltro(item)) {
-        // Salvou: o cartão se atualiza e, em "Mais recentes", sobe para o topo (a versão dele é a mais nova).
-        compras.value = compras.value.map((c) => (c.id === compra.id ? item : c)).sort(comparador());
-      } else {
-        compras.value = compras.value.filter((c) => c.id !== compra.id);
-        total.value = Math.max(0, total.value - 1);
-      }
+      // Salvou (ou cancelou): o cartão se atualiza no lugar que a ordem lhe dá; em "Mais recentes" sobe para o topo (a versão dele é a mais nova).
+      compras.value = compras.value.map((c) => (c.id === compra.id ? item : c)).sort(comparador());
       return;
     }
 
-    // Não estava na lista: só entra se for nova (as outras estão em páginas ainda não lidas ou não casam com o filtro).
-    if (aplicacao.nova === true && casaComOFiltro(item)) {
+    // Não estava na lista: só entra se for nova (as outras estão em páginas ainda não lidas).
+    if (aplicacao.nova === true) {
       compras.value = [...compras.value, item].sort(comparador());
       total.value += 1;
     }
@@ -305,7 +285,6 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
 
   return {
     mes,
-    mostrarCanceladas,
     ordem,
     inverter,
     compras,
@@ -324,7 +303,6 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
     irParaMes,
     mesAnterior,
     mesSeguinte,
-    definirMostrarCanceladas,
     definirOrdem,
     alternarSentido,
     atualizar,

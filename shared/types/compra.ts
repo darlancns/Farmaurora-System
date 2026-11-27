@@ -121,7 +121,7 @@ export interface ListaCompras {
   pagina: number;
   limite: number;
   temMais: boolean;
-  /** Quantas compras a lista tem (todas as páginas; sem as canceladas, a menos que `incluir_canceladas=1`). */
+  /** Quantas compras a lista tem (todas as páginas, as canceladas inclusive). */
   total: number;
   totais: TotaisDaLista;
 }

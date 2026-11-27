@@ -168,7 +168,7 @@ describe("botões só de ícone têm nome acessível em português", () => {
     expect(q("#compra-ordens-menos")!.getAttribute("aria-label")).toBe("Diminuir Ordens");
   });
 
-  it("na lista: as setas do mês e o interruptor têm aria-label ('Mês anterior', 'Próximo mês', 'Mostrar canceladas')", () => {
+  it("na lista: as setas do mês têm aria-label ('Mês anterior', 'Próximo mês') e não há interruptor nem <label>", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);
     const app = createApp(
@@ -181,7 +181,6 @@ describe("botões só de ícone têm nome acessível em português", () => {
             totais: { ativas: 0, canceladas: 0 },
             total: 0,
             temMais: false,
-            mostrarCanceladas: false,
             selecionadaId: null,
             carregando: false,
             erro: null,
@@ -196,7 +195,8 @@ describe("botões só de ícone têm nome acessível em português", () => {
     });
     expect(q("#compras-mes-anterior")!.getAttribute("aria-label")).toBe("Mês anterior");
     expect(q("#compras-mes-proximo")!.getAttribute("aria-label")).toBe("Próximo mês");
-    expect(q("#compras-mostrar-canceladas")!.getAttribute("aria-label")).toBe("Mostrar canceladas");
+    expect(q("#compras-mostrar-canceladas")).toBeNull();
+    expect(qa("#compras-lista label")).toHaveLength(0);
     for (const b of qa<HTMLButtonElement>("#compras-lista button")) {
       expect(texto(b) !== "" || (b.getAttribute("aria-label") ?? "") !== "", b.id).toBe(true);
     }

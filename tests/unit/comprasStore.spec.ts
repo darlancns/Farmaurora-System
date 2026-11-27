@@ -424,7 +424,6 @@ describe("listarComprasDoMes — maiorSequencia (a base da sugestão do \"+ Nova
     expect((await listarComprasDoMes("2026-11", {})).maiorSequencia).toBe(18);
     await cancelarCompra(dezoito.id, "Cris");
     expect((await listarComprasDoMes("2026-11", {})).maiorSequencia).toBe(18); // a cancelada continua ocupando
-    expect((await listarComprasDoMes("2026-11", { incluirCanceladas: false })).maiorSequencia).toBe(18);
     expect((await listarComprasDoMes("2026-10", {})).maiorSequencia).toBe(50);
   });
 });
@@ -1081,16 +1080,17 @@ describe("listarComprasDoMes — a visão da lista (ordem e inverter)", () => {
     expect(nums(await listarComprasDoMes("2026-11", { ordem: "recentes", inverter: true }))).toEqual([3, 18, 7]);
   });
 
-  it("a ordem vale ANTES de fatiar a página (a página 2 continua de onde a 1 parou) e as canceladas só entram se pedidas", async () => {
+  it("a ordem vale ANTES de fatiar a página (a página 2 continua de onde a 1 parou), com a cancelada junto", async () => {
     const { dezoito } = await tres();
     vi.setSystemTime(new Date("2026-11-19T16:00:00.000Z"));
     await cancelarCompra(dezoito.id, "Cris");
-    const p1 = await listarComprasDoMes("2026-11", { ordem: "recentes", incluirCanceladas: true, limite: 2, pagina: 1 });
-    const p2 = await listarComprasDoMes("2026-11", { ordem: "recentes", incluirCanceladas: true, limite: 2, pagina: 2 });
+    const p1 = await listarComprasDoMes("2026-11", { ordem: "recentes", limite: 2, pagina: 1 });
+    const p2 = await listarComprasDoMes("2026-11", { ordem: "recentes", limite: 2, pagina: 2 });
     expect([...nums(p1), ...nums(p2)]).toEqual([18, 7, 3]); // a 18 foi cancelada agora: é a mais recente
     expect(p1.temMais).toBe(true);
     expect(p2.temMais).toBe(false);
-    expect(nums(await listarComprasDoMes("2026-11", { ordem: "recentes" }))).toEqual([7, 3]);
+    expect(nums(await listarComprasDoMes("2026-11", { ordem: "recentes" }))).toEqual([18, 7, 3]);
+    expect(nums(await listarComprasDoMes("2026-11", { ordem: "numero" }))).toEqual([18, 7, 3]);
   });
 
   it("a visão não muda os totais nem o maior número", async () => {

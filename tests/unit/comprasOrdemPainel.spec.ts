@@ -48,7 +48,6 @@ function painel(inicial: { ordem?: OrdemDaLista; inverter?: boolean; podeEditar?
           totais: { ativas: 2, canceladas: 0 },
           total: 2,
           temMais: false,
-          mostrarCanceladas: false,
           selecionadaId: null,
           carregando: false,
           erro: null,

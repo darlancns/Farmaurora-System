@@ -5,11 +5,10 @@ import type { OrdemDaLista } from "#shared/utils/compraLista";
 import type { AppSelectOption } from "../../types/appSelect";
 import { BOTAO_PRIMARIO_CLASS } from "../../utils/comprasEstilos";
 import SegmentedControl from "../SegmentedControl.vue";
-import CadastroSwitch from "../configuracoes/CadastroSwitch.vue";
 import CompraCartao from "./CompraCartao.vue";
 import ComprasMesSeletor from "./ComprasMesSeletor.vue";
 
-// O painel esquerdo da página Compras: "compras do mês". Só desenha e avisa (eventos); o mês, "Mostrar canceladas", os totais {ativas, canceladas} e o "mostrar mais"
+// O painel esquerdo da página Compras: "compras do mês", com as canceladas sempre junto. Só desenha e avisa (eventos); o mês, os totais {ativas, canceladas} e o "mostrar mais"
 // vêm de useComprasMes e a página decide o que fazer (inclusive esperar o salvamento pendente antes de trocar de compra ou de mês).
 //
 // Teclado: seta para baixo/cima move o foco entre os cartões; Enter (ou Espaço) no cartão focado abre a compra — cada cartão é um
@@ -19,10 +18,9 @@ const props = defineProps<{
   totalDoMes: number;
   compras: CompraDaLista[];
   totais: TotaisDaLista;
-  /** Quantas compras casam com o filtro (o "M" de "N de M"). */
+  /** Quantas compras a lista do mês tem (o "M" de "N de M"). */
   total: number;
   temMais: boolean;
-  mostrarCanceladas: boolean;
   selecionadaId: string | null;
   carregando: boolean;
   carregandoMais?: boolean;
@@ -37,7 +35,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   anterior: [];
   proximo: [];
-  mostrarCanceladas: [valor: boolean];
   ordem: [ordem: OrdemDaLista];
   inverter: [];
   selecionar: [id: string];
@@ -100,16 +97,6 @@ function moverFoco(event: KeyboardEvent): void {
         </svg>
       </button>
     </div>
-
-    <label class="flex items-center gap-1 text-[12px] text-ink-soft">
-      <CadastroSwitch
-        id="compras-mostrar-canceladas"
-        :model-value="mostrarCanceladas"
-        label="Mostrar canceladas"
-        @alternar="(valor: boolean) => emit('mostrarCanceladas', valor)"
-      />
-      <span>Mostrar canceladas ({{ totais.canceladas }})</span>
-    </label>
 
     <p v-if="erro" id="compras-lista-erro" role="alert" class="rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-[12.5px] text-danger">
       Não foi possível carregar as compras.

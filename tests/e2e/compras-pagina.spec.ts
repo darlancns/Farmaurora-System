@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // A página Compras (formulário único): três colunas, lista do mês, salvamento automático, resumo ao vivo, Copiar, Duplicar, Cancelar,
-// "Mostrar canceladas", mês, teclado, conflito (409) com duas abas e somente leitura.
+// canceladas sempre na lista, mês, teclado, conflito (409) com duas abas e somente leitura.
 //
 // ESCRITO, NÃO EXECUTADO. A e2e só roda no Supabase LOCAL (a guarda em tests/e2e/_guards aborta fora de loopback): estes testes CRIAM
 // compras de verdade (paciente "TESTE E2E ...") e cada "+ Nova compra" usa o número sugerido na caixinha (o maior do mês + 1). Nunca rode contra produção.
@@ -286,15 +286,17 @@ for (const [rotulo, conta] of [
       await expect(page.locator("[data-compra-cartao]").filter({ hasText: paciente })).toHaveCount(0);
     });
 
-    test("'Mostrar canceladas' vai para a URL (?canceladas=1), mostra a contagem e traz as canceladas (com o selo); sem ?status", async ({ page }) => {
+    test("a compra cancelada continua na lista, com o selo, sem interruptor; a URL não leva ?canceladas nem ?status", async ({ page }) => {
       await abrirCompras(page);
-      await criarCompraComPaciente(page, unico());
-      await expect(page).not.toHaveURL(/status=/);
-      await page.locator("#compras-mostrar-canceladas").click();
-      await expect(page).toHaveURL(/canceladas=1/);
-      await expect(page.locator("#compras-lista label")).toContainText(/Mostrar canceladas \(\d+\)/);
-      await page.locator("#compras-mostrar-canceladas").click();
-      await expect(page).not.toHaveURL(/canceladas=1/);
+      const paciente = unico();
+      await criarCompraComPaciente(page, paciente);
+      await page.locator("#btn-cancelar-compra").click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar compra" }).click();
+      const cartao = page.locator("[data-compra-cartao]").filter({ hasText: paciente });
+      await expect(cartao).toHaveCount(1);
+      await expect(cartao.locator("[data-selo-cancelada]")).toHaveText("Cancelada");
+      await expect(page.locator("#compras-mostrar-canceladas")).toHaveCount(0);
+      await expect(page).not.toHaveURL(/status=|canceladas=/);
     });
 
     test("teclado: seta para baixo e para cima movem o foco entre os cartões; Enter abre a compra", async ({ page }) => {

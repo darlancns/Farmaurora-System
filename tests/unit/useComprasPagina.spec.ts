@@ -43,13 +43,12 @@ function mundo(inicial: Compra[], agora = "2026-11-19T15:00:00Z") {
   };
 
   const apiLista = {
-    listar: vi.fn(async (p: { anoMes: string; incluirCanceladas: boolean; pagina: number; ordem?: OrdemDaLista; inverter?: boolean }): Promise<ListaCompras> => {
+    listar: vi.fn(async (p: { anoMes: string; pagina: number; ordem?: OrdemDaLista; inverter?: boolean }): Promise<ListaCompras> => {
       chamadas.push(`lista:${p.anoMes}`);
       const itens = [...banco.values()].filter((c) => c.anoMes === p.anoMes).map((c) => itemDaLista({ ...c, atualizadoEm: c.updatedAt })).sort(compararDaLista(p.ordem ?? "numero", p.inverter === true));
       const totais: TotaisDaLista = { ativas: itens.filter((i) => !i.cancelada).length, canceladas: itens.filter((i) => i.cancelada).length };
-      const casam = itens.filter((i) => p.incluirCanceladas || !i.cancelada);
       const maiorSequencia = itens.reduce((maior, i) => Math.max(maior, i.sequencia), 0);
-      return { anoMes: p.anoMes, compras: casam.slice(0, 50), pagina: p.pagina, limite: 50, temMais: casam.length > 50, total: casam.length, totais, maiorSequencia };
+      return { anoMes: p.anoMes, compras: itens.slice(0, 50), pagina: p.pagina, limite: 50, temMais: itens.length > 50, total: itens.length, totais, maiorSequencia };
     }),
   };
   const apiCompra = {
@@ -137,13 +136,21 @@ describe("abrir a página", () => {
     expect(urls.at(-1)).toEqual({ mes: "2026-11", aba: "lista" });
   });
 
-  it("?mes= e ?canceladas=1 abrem no mesmo lugar", async () => {
+  it("?mes= abre no mês, com as canceladas na lista", async () => {
     const m = mundo([compraBase(1, { anoMes: "2026-10" }), compraBase(2, { anoMes: "2026-10", cancelada: true })]);
-    const { p } = pagina(m, { query: { mes: "2026-10", canceladas: "1" } });
+    const { p } = pagina(m, { query: { mes: "2026-10" } });
     await p.iniciar();
     expect(p.lista.mes.value).toBe("2026-10");
-    expect(p.lista.mostrarCanceladas.value).toBe(true);
     expect(p.lista.compras.value.map((c) => c.id)).toEqual(["cmp_2", "cmp_1"]);
+  });
+
+  it("um link ANTIGO com ?canceladas=1 abre normalmente e a URL é regravada sem ele", async () => {
+    const m = mundo([compraBase(1), compraBase(2, { cancelada: true })]);
+    const { p, urls } = pagina(m, { query: { mes: "2026-11", canceladas: "1" } });
+    await p.iniciar();
+    expect(p.lista.compras.value.map((c) => c.id)).toEqual(["cmp_2", "cmp_1"]);
+    expect(urls.at(-1)).toEqual({ mes: "2026-11", aba: "lista" });
+    expect(urls.every((u) => !("canceladas" in u))).toBe(true);
   });
 
   it("um link ANTIGO com ?status= é ignorado: a lista vem sem filtro de status e a URL é regravada sem ele", async () => {
@@ -151,7 +158,7 @@ describe("abrir a página", () => {
     const { p, urls } = pagina(m, { query: { mes: "2026-11", id: "cmp_1", status: "pronta" } });
     await p.iniciar();
     expect(p.lista.compras.value.map((c) => c.id)).toEqual(["cmp_2", "cmp_1"]); // nada foi filtrado por status
-    expect(m.apiLista.listar).toHaveBeenCalledWith({ anoMes: "2026-11", incluirCanceladas: false, pagina: 1, ordem: "recentes", inverter: false });
+    expect(m.apiLista.listar).toHaveBeenCalledWith({ anoMes: "2026-11", pagina: 1, ordem: "recentes", inverter: false });
     expect(urls.at(-1)).toEqual({ mes: "2026-11", id: "cmp_1", aba: "formulario" });
     expect(urls.every((u) => !("status" in u))).toBe(true);
   });
@@ -289,16 +296,12 @@ describe("trocar de mês", () => {
     expect(p.selecionadaId.value).toBe("cmp_1");
   });
 
-  it("'mostrar canceladas' entra na URL e não fecha a compra aberta; não existe filtro por status", async () => {
+  it("não existe filtro por status nem para canceladas", async () => {
     const m = mundo([compraBase(1)]);
     const { p, urls } = pagina(m, { query: { id: "cmp_1" } });
     await p.iniciar();
     expect("definirStatus" in p).toBe(false);
-    await p.definirMostrarCanceladas(true);
-    await nextTick();
-    expect(urls.at(-1)).toEqual({ mes: "2026-11", id: "cmp_1", canceladas: "1", aba: "formulario" });
-    expect(p.selecionadaId.value).toBe("cmp_1");
-    await p.definirMostrarCanceladas(false);
+    expect("definirMostrarCanceladas" in p).toBe(false);
     await nextTick();
     expect(urls.at(-1)).toEqual({ mes: "2026-11", id: "cmp_1", aba: "formulario" });
   });
@@ -598,7 +601,8 @@ describe("Duplicar e Cancelar", () => {
     expect(p.confirmandoCancelar.value).toBe(false);
     expect(p.editor.compra.value!.cancelada).toBe(true);
     expect(p.editor.somenteLeituraAgora.value).toBe(true);
-    expect(p.lista.compras.value.map((c) => c.sequencia)).toEqual([1]); // saiu da lista (sem 'mostrar canceladas')
+    expect(p.lista.compras.value.map((c) => [c.sequencia, c.cancelada])).toContainEqual([2, true]); // continua na lista, como cancelada
+    expect(p.lista.compras.value).toHaveLength(2);
     expect(p.lista.totais.value).toEqual({ ativas: 1, canceladas: 1 });
     expect(avisos.at(-1)).toBe("Compra cancelada");
     p.editor.alterar({ paciente: "NAO PODE" });
