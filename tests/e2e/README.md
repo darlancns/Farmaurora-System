@@ -1,6 +1,8 @@
 # Testes e2e (Playwright)
 
-## Compras (`compras.spec.ts`, `compras-pagina.spec.ts` e `compras-celular.spec.ts`)
+## Compras (`compras.spec.ts`, `compras-pagina.spec.ts`, `compras-celular.spec.ts` e `compras-busca.spec.ts`)
+
+`compras-busca.spec.ts` (a caixa "Buscar em tudo") também está **escrito e NÃO EXECUTADO**: caixa no topo e restauração do mês, abrir resultado de outro mês, texto fora da URL, do storage e dos pedidos, "Buscando…" e "Tentar de novo", cancelada nos resultados, celular 375x667 e sócio só leitura. Cria compras "TESTE E2E" (inclusive uma no mês anterior).
 
 **Estado: escritos para o formulário ÚNICO (uma compra por fornecedor) e NÃO EXECUTADOS.** Foram conferidos só com `npx playwright test --list` (os testes aparecem e o TypeScript carrega). Nenhum rodou contra um navegador nem contra um banco, e nenhum seletor foi validado numa tela de verdade. Ao rodar pela primeira vez, espere ajustes de seletor e de tempo.
 
