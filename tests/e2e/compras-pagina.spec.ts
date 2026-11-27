@@ -286,7 +286,7 @@ for (const [rotulo, conta] of [
       await expect(page.locator("[data-compra-cartao]").filter({ hasText: paciente })).toHaveCount(0);
     });
 
-    test("a compra cancelada continua na lista, em vermelho e com o selo, sem interruptor; a URL não leva ?canceladas nem ?status", async ({ page }) => {
+    test("a compra cancelada continua na lista, em vermelho e sem balão (o aviso é só para leitor de tela), sem interruptor; a URL não leva ?canceladas nem ?status", async ({ page }) => {
       await abrirCompras(page);
       const paciente = unico();
       await criarCompraComPaciente(page, paciente);
@@ -294,8 +294,12 @@ for (const [rotulo, conta] of [
       await page.getByRole("alertdialog").getByRole("button", { name: "Cancelar compra" }).click();
       const cartao = page.locator("[data-compra-cartao]").filter({ hasText: paciente });
       await expect(cartao).toHaveCount(1);
-      await expect(cartao.locator("[data-selo-cancelada]")).toHaveText("Cancelada");
+      await expect(cartao.locator("[data-selo-cancelada]")).toHaveCount(0); // sem balão no cartão
+      await expect(cartao.locator(".sr-only")).toHaveText("Cancelada"); // o leitor de tela continua sabendo
+      await expect(cartao).toHaveAccessibleName(/Cancelada/);
       await expect(cartao).toHaveClass(/border-danger/);
+      await expect(cartao).toHaveClass(/bg-danger\/10/);
+      await expect(cartao.locator(".line-through")).toHaveText(/^Compra \d{2,}$/);
       await expect(page.locator("#compras-mostrar-canceladas")).toHaveCount(0);
       await expect(page).not.toHaveURL(/status=|canceladas=/);
     });

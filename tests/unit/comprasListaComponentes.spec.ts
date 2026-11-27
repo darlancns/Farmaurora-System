@@ -66,7 +66,7 @@ describe("CompraCartao", () => {
     expect(texto(q("button"))).not.toContain("1 ordens");
   });
 
-  it("sem selo de status, sem chips e sem pendências (só a cancelada tem selo)", () => {
+  it("sem selo de status, sem chips e sem pendências", () => {
     cartao(compra(5));
     const t = texto(q("button"));
     for (const proibido of ["Rascunho", "Pronta", "Encaminhada", "pendência", "pendências"]) expect(t).not.toContain(proibido);
@@ -74,15 +74,16 @@ describe("CompraCartao", () => {
     expect(q("[data-selo-cancelada]")).toBeNull();
   });
 
-  it("cancelada: selo 'Cancelada' e o número riscado", () => {
-    cartao(compra(2, { cancelada: true }));
-    expect(texto(q("[data-selo-cancelada]"))).toBe("Cancelada");
-    expect(q("button span span")!.className).toContain("line-through");
-  });
-
   const classes = (el: Element): string[] => (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
-  /** Todo texto do cartão fora do selo: o número, as ordens, o paciente e os medicamentos. */
-  const textosDoCartao = (): Element[] => qa("button span").filter((s) => s.children.length === 0 && !s.hasAttribute("data-selo-cancelada"));
+  /** Todo texto VISÍVEL do cartão: o número, as ordens, o paciente e os medicamentos (o do leitor de tela, sr-only, não se vê). */
+  const textosDoCartao = (): Element[] => qa("button span").filter((s) => s.children.length === 0 && !s.classList.contains("sr-only"));
+  /** O que quem ENXERGA lê no cartão: o texto sem o que é só do leitor de tela. */
+  const textoVisivel = (): string => {
+    const copia = q("button")!.cloneNode(true) as Element;
+    for (const s of [...copia.querySelectorAll(".sr-only")]) s.remove();
+    return texto(copia);
+  };
+  const titulo = (): Element => q("button span span")!;
 
   it.each([
     ["com paciente", {}],
@@ -101,17 +102,48 @@ describe("CompraCartao", () => {
     expect(botao.getAttribute("class")).not.toMatch(/#[0-9a-f]{3,8}\b/i); // só tokens, nada de hex
   });
 
-  it("o selo fica na linha do título, à direita, logo ANTES de 'N ordens', pequeno e em perigo", () => {
+  it("cancelada: NENHUM balão visível: não há selo nem a palavra 'Cancelada' à vista, nem pílula alguma dentro do cartão", () => {
+    cartao(compra(2, { cancelada: true }));
+    expect(q("[data-selo-cancelada]")).toBeNull();
+    expect(textoVisivel()).not.toMatch(/cancelad/i);
+    for (const s of qa("button span")) {
+      expect(classes(s), texto(s)).not.toContain("rounded-full");
+      expect(classes(s).filter((c) => /^(border|bg-)/.test(c)), texto(s)).toEqual([]);
+    }
+  });
+
+  it("a linha do título tem só 'Compra NN' à esquerda e 'N ordens' à direita", () => {
     cartao(compra(2, { cancelada: true, numeroOrdens: 3 }));
-    const selo = q("[data-selo-cancelada]")!;
     const ordens = q("[data-cartao-ordens]")!;
-    expect(selo.nextElementSibling).toBe(ordens);
+    const linha = ordens.parentElement!;
+    expect([...linha.children].filter((f) => !f.classList.contains("sr-only"))).toEqual([titulo(), ordens]);
+    expect(texto(titulo())).toBe("Compra 02");
     expect(texto(ordens)).toBe("3 ordens");
-    const direita = selo.parentElement!;
-    expect(classes(direita)).toContain("ml-auto"); // o grupo da direita
-    expect(direita.parentElement!.contains(q("button span span"))).toBe(true); // a mesma linha do "Compra 02"
-    expect(texto(direita.parentElement)).toBe("Compra 02Cancelada3 ordens"); // a ordem na linha: título, selo, ordens
-    expect(classes(selo)).toEqual(expect.arrayContaining(["text-danger", "border-danger", "text-[10.5px]"]));
+    expect(classes(ordens)).toContain("ml-auto");
+  });
+
+  it("cancelada: o leitor de tela continua sabendo: 'Cancelada' em sr-only, dentro do botão, depois do número e nunca escondido dele", () => {
+    cartao(compra(2, { cancelada: true }));
+    const ocultos = qa("button .sr-only");
+    expect(ocultos).toHaveLength(1);
+    const aviso = ocultos[0]!;
+    expect(texto(aviso)).toBe("Cancelada");
+    expect(titulo().nextElementSibling).toBe(aviso);
+    expect(aviso.closest("[aria-hidden='true'], [hidden]")).toBeNull();
+    for (const escondeDeTodos of ["hidden", "invisible"]) expect(classes(aviso)).not.toContain(escondeDeTodos);
+    // Um aria-label no botão passaria por cima do conteúdo (e do aviso): o nome do cartão é o próprio texto dele.
+    expect(q("button")!.hasAttribute("aria-label")).toBe(false);
+    // O sr-only é absolute: o botão é relative para ele não escapar da rolagem da coluna e fazer a página rolar.
+    expect(classes(q("button")!)).toContain("relative");
+  });
+
+  it("o número é riscado SÓ na cancelada, e só o número", () => {
+    cartao(compra(2, { cancelada: true }));
+    expect(classes(titulo())).toContain("line-through");
+    expect(qa("button .line-through")).toEqual([titulo()]);
+    document.body.innerHTML = "";
+    cartao(compra(2));
+    expect(qa("button .line-through")).toEqual([]);
   });
 
   it("cancelada E selecionada: o fundo continua de perigo e ganha o anel accent-dark; sem seleção não há o anel", () => {
@@ -126,10 +158,12 @@ describe("CompraCartao", () => {
     expect(classes(q("button")!)).not.toContain("ring-2");
   });
 
-  it("a ativa não tem nada de perigo (selecionada ou não)", () => {
+  it("a ativa não tem nada de perigo nem o aviso de cancelada (selecionada ou não)", () => {
     for (const selecionada of [false, true]) {
       cartao(compra(1), selecionada);
       expect(q("button")!.innerHTML + q("button")!.getAttribute("class")).not.toContain("danger");
+      expect(texto(q("button"))).not.toMatch(/cancelad/i);
+      expect(q("button .sr-only")).toBeNull();
       document.body.innerHTML = "";
     }
   });
@@ -265,11 +299,12 @@ describe("ComprasListaPainel: cartões e seleção", () => {
     expect(ev).toEqual([["selecionar", "cmp_1"]]);
   });
 
-  it("a cancelada aparece na lista sem nada ligado, na posição recebida, com o selo", () => {
+  it("a cancelada aparece na lista sem nada ligado, na posição recebida, em perigo, sem balão e com o aviso para leitor de tela", () => {
     painel({ compras: [compra(3), compra(2, { cancelada: true }), compra(1)] });
     expect(qa("[data-compra-cartao]").map((c) => c.id)).toEqual(["compra-cartao-cmp_3", "compra-cartao-cmp_2", "compra-cartao-cmp_1"]);
-    expect(qa("[data-selo-cancelada]")).toHaveLength(1);
-    expect(q("#compra-cartao-cmp_2 [data-selo-cancelada]")).not.toBeNull();
+    expect(q("#compra-cartao-cmp_2")!.getAttribute("class")).toContain("border-danger");
+    expect(qa("[data-selo-cancelada]")).toHaveLength(0);
+    expect(qa("[data-compra-cartao] .sr-only").map((s) => [s.closest("button")!.id, texto(s)])).toEqual([["compra-cartao-cmp_2", "Cancelada"]]);
   });
 
   it("seta para baixo e para cima movem o foco entre os cartões (e param nas pontas)", async () => {
