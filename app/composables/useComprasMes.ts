@@ -64,7 +64,7 @@ export interface ComprasMes {
   carregandoMais: Ref<boolean>;
   erro: Ref<string | null>;
   rotuloMes: ComputedRef<string>;
-  /** "N compras" do mês: só as ATIVAS (as canceladas não contam). */
+  /** "N compras" do mês: TODAS, ativas e canceladas (o cabeçalho diz quantas são canceladas por `totais.canceladas`). */
   totalDoMes: ComputedRef<number>;
   /** O maior Nº de compra do mês da lista (as canceladas contam: o número delas continua ocupado); 0 = mês vazio. */
   maiorSequencia: Ref<number>;
@@ -281,7 +281,7 @@ export function useComprasMes(opcoes: OpcoesUseComprasMes = {}): ComprasMes {
   }
 
   const rotuloMes = computed(() => rotuloDoMes(mes.value));
-  const totalDoMes = computed(() => totais.value.ativas);
+  const totalDoMes = computed(() => totais.value.ativas + totais.value.canceladas);
 
   return {
     mes,

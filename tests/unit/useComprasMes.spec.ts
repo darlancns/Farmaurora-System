@@ -76,13 +76,13 @@ describe("mês inicial: o corrente de BRASÍLIA", () => {
 });
 
 describe("carregar, totais e 'N compras'", () => {
-  it("lê o mês e guarda lista, totais {ativas, canceladas} e total; 'N compras' são só as ativas", async () => {
+  it("lê o mês e guarda lista, totais {ativas, canceladas} e total; 'N compras' são TODAS, as canceladas inclusive", async () => {
     const compras = [item(1), item(2), item(3), item(4), item(5, true), item(6, true)];
     const m = useComprasMes({ mes: "2026-11", api: servidor({ "2026-11": compras }).api });
     await m.carregar();
     expect(m.compras.value.map((c) => c.sequencia)).toEqual([6, 5, 4, 3, 2, 1]); // as canceladas vêm junto
     expect(m.totais.value).toEqual({ ativas: 4, canceladas: 2 });
-    expect(m.totalDoMes.value).toBe(4);
+    expect(m.totalDoMes.value).toBe(6);
     expect(m.carregando.value).toBe(false);
     expect(m.erro.value).toBeNull();
   });
@@ -250,7 +250,7 @@ describe("aplicarCompra: o cartão e os totais refletem o que acabou de ser salv
     expect(m.totais.value).toEqual({ ativas: 3, canceladas: 0 });
     m.aplicarCompra(compraCompleta({ id: "cmp_2", sequencia: 2, cancelada: true }));
     expect(m.totais.value).toEqual({ ativas: 2, canceladas: 1 });
-    expect(m.totalDoMes.value).toBe(2);
+    expect(m.totalDoMes.value).toBe(3); // cancelar não tira a compra da contagem do mês
   });
 
   it("a compra cancelada CONTINUA na lista, como cancelada, no mesmo lugar em 'Por número'; o total não cai", async () => {

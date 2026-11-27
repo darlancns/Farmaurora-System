@@ -157,8 +157,8 @@ function painel(p: PropsPainel = {}) {
 }
 
 describe("ComprasListaPainel: o mês e os totais", () => {
-  it("o mês por extenso e 'N compras' (as ativas); as setas avisam", () => {
-    const ev = painel({ totalDoMes: 13 });
+  it("o mês por extenso e 'N compras' (sem canceladas, sem parênteses); as setas avisam", () => {
+    const ev = painel({ totalDoMes: 13, totais: { ativas: 13, canceladas: 0 } });
     expect(texto(q("#compras-mes-rotulo"))).toBe("Novembro/2026");
     expect(texto(q("#compras-mes-total"))).toBe("13 compras");
     q<HTMLButtonElement>("#compras-mes-anterior")!.click();
@@ -169,8 +169,18 @@ describe("ComprasListaPainel: o mês e os totais", () => {
   });
 
   it("singular: '1 compra'", () => {
-    painel({ totalDoMes: 1 });
+    painel({ totalDoMes: 1, totais: { ativas: 1, canceladas: 0 } });
     expect(texto(q("#compras-mes-total"))).toBe("1 compra");
+  });
+
+  it.each([
+    [9, { ativas: 7, canceladas: 2 }, "9 compras (2 canceladas)"],
+    [3, { ativas: 2, canceladas: 1 }, "3 compras (1 cancelada)"],
+    [1, { ativas: 0, canceladas: 1 }, "1 compra (1 cancelada)"],
+    [0, { ativas: 0, canceladas: 0 }, "0 compras"],
+  ])("conta todas (%i) e diz quantas são canceladas: %j", (totalDoMes, totais, esperado) => {
+    painel({ totalDoMes, totais });
+    expect(texto(q("#compras-mes-total"))).toBe(esperado);
   });
 });
 

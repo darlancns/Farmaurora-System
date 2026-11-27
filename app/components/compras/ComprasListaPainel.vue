@@ -67,7 +67,7 @@ function moverFoco(event: KeyboardEvent): void {
 
 <template>
   <section id="compras-lista" aria-label="Compras do mês" class="flex min-h-0 flex-col gap-3">
-    <ComprasMesSeletor :rotulo="rotuloMes" :total-do-mes="totalDoMes" @anterior="emit('anterior')" @proximo="emit('proximo')" />
+    <ComprasMesSeletor :rotulo="rotuloMes" :total-do-mes="totalDoMes" :canceladas-do-mes="totais.canceladas" @anterior="emit('anterior')" @proximo="emit('proximo')" />
 
     <button v-if="podeEditar" id="btn-nova-compra" type="button" :class="BOTAO_PRIMARIO_CLASS" @click="emit('nova')">+ Nova compra</button>
 
