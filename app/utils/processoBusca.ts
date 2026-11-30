@@ -1,5 +1,6 @@
 import { ROTULOS_BRAND_MEDICAMENTO, STATUS_PROCESSO_LABELS, isBrandMedicamento } from "#shared/constants/processos";
 import type { Processo } from "#shared/types/processo";
+import { rotuloCompraNacional } from "./processoCompra";
 import { controlesEntregaParaTela } from "./processoControlesEntrega";
 import { normalizarSemPontuacao, normalizeText } from "./search";
 
@@ -82,6 +83,8 @@ interface IndiceProcesso {
  * linha aqui. NÃO entram: atualizações, pendências, datas. "Pago"/"Pendente" só quando há statusPagamento (como o card
  * do Kanban); os controles do Entregue entram pelo RÓTULO COMPLETO da tela ("AJC pendente", "Doctor pago", "Pegar DIR e
  * Protocolo", "DIR no Drive"), só em Entregue, só se o controle se aplica e tem valor (processoControlesEntrega.ts); o status e o brand entram pelo RÓTULO da tela ("Em trânsito", "Referência"), não pelo valor interno.
+ * "compra nacional" só na compra nacional (processoCompra.ts); Importação não entra. "nacional" sozinho também acha o
+ * fornecedor "Nacional", como sempre achou.
  */
 export function camposPesquisaveis(processo: Processo): string[] {
   const campos = [
@@ -100,6 +103,7 @@ export function camposPesquisaveis(processo: Processo): string[] {
     norm(processo.numeroProcesso),
     norm(processo.localEntrega),
     norm(STATUS_PROCESSO_LABELS[processo.status]),
+    norm(rotuloCompraNacional(processo)),
   ];
   for (const medicamento of processo.medicamentos ?? []) {
     campos.push(norm(medicamento?.nome), norm(medicamento?.laboratorio));

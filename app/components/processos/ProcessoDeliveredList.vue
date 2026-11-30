@@ -9,6 +9,7 @@ import { ordenarPorPrevisaoEntrega } from "../../utils/ordenarPorPrevisao";
 import { remessaVisivelNaLinha, type ContagemPorPasta } from "../../utils/remessaNaLinha";
 import { resumoMedicamentos } from "../../utils/processoFormatters";
 import { dataEntregaOuPrevisao } from "../../utils/processoDataEntregaLista";
+import { rotuloCompraNacional } from "../../utils/processoCompra";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import ProcessoDetail from "./ProcessoDetail.vue";
 
@@ -111,6 +112,11 @@ function confirmDelete(): void {
               <template v-if="remessaVisivelNaLinha(processo, contagemPasta)">
                 ·
                 <span :id="`entregue-remessa-${processo.id}`">Ordem {{ processo.numeroRemessa }}</span>
+              </template>
+              <!-- Antes do PO de propósito: a linha corta com reticências, e no fim o rótulo sumiria no celular. -->
+              <template v-if="rotuloCompraNacional(processo)">
+                ·
+                <span :id="`entregue-compra-${processo.id}`">{{ rotuloCompraNacional(processo) }}</span>
               </template>
               <template v-if="processo.numeroPo">
                 ·
