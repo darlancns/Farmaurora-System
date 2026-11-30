@@ -221,11 +221,12 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
           :class="RESERVA_ICONES"
         >
           <!-- "Compra nacional" vem primeiro e SEM "·": com pasta, PO ou "Ordem N", ocupa a própria linha (basis-full), para
-               nenhum separador sobrar numa quebra (no celular a linha tem uns 200px); sozinha, fica ao lado da etiqueta. -->
+               nenhum separador sobrar numa quebra (no celular a linha tem uns 200px); sozinha, fica ao lado da etiqueta.
+               Caixa alta só pelo CSS, como no card: no DOM segue "Compra nacional" (o leitor de tela não soletra). -->
           <span
             v-if="compraNacional"
             id="painel-compra"
-            class="font-mono text-[12px] text-ink-soft"
+            class="font-mono text-[12px] text-ink-soft uppercase"
             :class="pastaPo || ordem ? 'basis-full' : undefined"
             >{{ compraNacional }}</span
           >

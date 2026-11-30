@@ -167,6 +167,22 @@ describe("painel", () => {
     expect(document.querySelector("#painel-compra")!.className).not.toContain("basis-full");
   });
 
+  it.each([
+    ["sozinho na linha", {}, ""],
+    ["com pasta e PO", { ...COM_OS_DOIS, numeroRemessa: 2, statusPagamento: "pago" as const }, " basis-full"],
+  ])("rótulo %s: caixa alta SÓ pelo CSS, só nele; no DOM segue \"Compra nacional\"", (_nome, extra, quebra) => {
+    painel(proc({ compra: "nacional", ...extra }));
+    const rotulo = document.querySelector("#painel-compra")!;
+    expect(rotulo.textContent).toBe("Compra nacional"); // sem caixa alta no texto: o leitor de tela não soletra
+    // Fonte, tamanho e cor são os de antes; a única classe a mais é `uppercase`.
+    expect(rotulo.getAttribute("class")).toBe(`font-mono text-[12px] text-ink-soft uppercase${quebra}`);
+    // Nada em volta nem ao lado do rótulo ganha caixa alta (pasta, PO, Ordem, pagamento e a própria linha).
+    for (let el = rotulo.parentElement; el; el = el.parentElement) expect(el.classList.contains("uppercase"), el.id).toBe(false);
+    for (const irmao of rotulo.parentElement!.children) {
+      if (irmao !== rotulo) expect(irmao.classList.contains("uppercase"), irmao.id).toBe(false);
+    }
+  });
+
   it("Importação: sem #painel-compra; sem pasta/PO/pagamento a linha de cima continua não existindo", () => {
     painel(proc({ compra: "importacao" }));
     expect(document.querySelector("#painel-compra")).toBeNull();
