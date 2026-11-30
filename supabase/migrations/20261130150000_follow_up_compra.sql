@@ -1,4 +1,6 @@
--- A APLICAR MANUALMENTE EM PRODUÇÃO (protocolo de dados: backup, ensaio, autorização da Cris). Aplicar o banco ANTES de publicar o código. Desfazer: drop da constraint e da coluna.
+-- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 30/11/2026; NÃO REAPLICAR.
+-- (Aplicada com o SQL deste arquivo, após backup em backups.follow_up_bkp_20261130_1450 e ensaio com desfazer. O arquivo existe
+-- para o repositório ficar fiel ao banco: é idempotente, mas não há motivo para rodá-lo de novo em produção.)
 --
 -- Follow-Up: campo "Compra" do processo (Importação | Nacional). Uma coluna nova:
 --  - compra text NOT NULL DEFAULT 'importacao': 'importacao' | 'nacional' (valores sem acento; os rótulos "Importação" e

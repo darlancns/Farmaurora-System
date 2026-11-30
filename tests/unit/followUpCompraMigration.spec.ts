@@ -35,11 +35,9 @@ describe("migration do campo Compra do Follow-Up", () => {
     for (const [, tabela] of sql.matchAll(/alter table (\S+)/g)) expect(tabela).toBe("public.follow_up");
   });
 
-  it("o cabeçalho manda aplicar à mão e ANTES do código, diz como desfazer e avisa das cargas com jsonb_populate_recordset", () => {
+  it("o cabeçalho diz que JÁ FOI APLICADA em 30/11/2026 e que NÃO se reaplica, diz como desfazer e avisa das cargas com jsonb_populate_recordset", () => {
     const linhas = bruto.split(/\r?\n/);
-    expect(linhas[0]).toBe(
-      "-- A APLICAR MANUALMENTE EM PRODUÇÃO (protocolo de dados: backup, ensaio, autorização da Cris). Aplicar o banco ANTES de publicar o código. Desfazer: drop da constraint e da coluna.",
-    );
+    expect(linhas[0]).toBe("-- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 30/11/2026; NÃO REAPLICAR.");
     const comentarios = linhas.filter((l) => l.startsWith("--")).join("\n");
     expect(comentarios).toContain("alter table public.follow_up drop constraint if exists follow_up_compra_valores;");
     expect(comentarios).toContain("alter table public.follow_up drop column if exists compra;");
