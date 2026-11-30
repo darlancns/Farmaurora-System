@@ -8,6 +8,7 @@ import type {
   ProcessoFormUpdatePayload,
   StatusPagamentoProcesso,
   StatusProcesso,
+  TipoCompraProcesso,
   TransportadoraNacional,
 } from "#shared/types/processo";
 import {
@@ -33,6 +34,7 @@ import { NUMERO_REMESSA_ERRO, NUMERO_REMESSA_PADRAO, normalizarNumeroRemessa } f
 export interface ProcessoFormState {
   paciente: string;
   numeroRemessa: string; // só dígitos, sem zeros à esquerda; vazio vale 1 (o campo sempre tem valor ao salvar)
+  compra: TipoCompraProcesso; // "Compra": sempre um dos dois (o select não tem opção vazia)
   numeroPo: string; // PO, como mascarado no campo: PO26-10-0471; vazio ou completo (incompleto é recusado ao salvar)
   pasta: string;
   empresa: EmpresaProcesso;
@@ -142,6 +144,7 @@ export function buildBasePayload(
     paciente: form.paciente.trim(),
     // Vazio (ou 0) vira 1. Texto inválido não chega aqui: validarProcessoForm barra antes; o `?? 1` é só rede de segurança.
     numeroRemessa: normalizarNumeroRemessa(form.numeroRemessa) ?? NUMERO_REMESSA_PADRAO,
+    compra: form.compra,
     numeroPo: normalizarNumeroPo(form.numeroPo) ?? undefined,
     pasta: form.pasta.trim(),
     empresa: form.empresa,
@@ -213,6 +216,7 @@ const CAMPOS_ESCALARES = [
   "empresa",
   "consultor",
   "numeroRemessa",
+  "compra",
   "numeroPo",
   "responsavelOperacional",
   "despachante",

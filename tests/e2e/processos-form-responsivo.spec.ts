@@ -77,6 +77,7 @@ const MODOS = ["novo", "editar"] as const;
 type Modo = (typeof MODOS)[number];
 
 const SELECTS = [
+  "pf-compra",
   "pf-empresa",
   "pf-consultor",
   "pf-status",
@@ -109,6 +110,7 @@ const CAMPOS_NOVO = [
   "pf-numero-remessa",
   "pf-numero-remessa-menos",
   "pf-numero-remessa-mais",
+  "pf-compra",
   "pf-numero-processo",
   "pf-medicamento-quantidade-0",
   "pf-medicamento-nome-0",
@@ -132,14 +134,14 @@ const CAMPOS_NOVO = [
 ];
 // Editar: 2º medicamento (entra depois do 1º) e o condicional Qual fornecedor? ("Qual status?" saiu do formulário).
 const CAMPOS_EDITAR = [
-  ...CAMPOS_NOVO.slice(0, 12),
+  ...CAMPOS_NOVO.slice(0, 13), // até o Local de entrega
   "pf-medicamento-quantidade-1",
   "pf-medicamento-nome-1",
   "pf-medicamento-laboratorio-1",
   "pf-medicamento-brand-1",
-  ...CAMPOS_NOVO.slice(12, 17),
+  ...CAMPOS_NOVO.slice(13, 18), // Empresa ... Status
   "pf-fornecedor-outro",
-  ...CAMPOS_NOVO.slice(17),
+  ...CAMPOS_NOVO.slice(18),
 ];
 
 let processoId: string | null = null;
@@ -484,7 +486,7 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           // "Courier Simples", "Andreza Faconi", "Marcelo Lima", "FARMAURORA"...).
           // O despachante/transportadora some com modal "Courier Simples" — por isso o
           // modal é o último a varrer, e volta pra uma opção que mantém despachante.
-          const nomes = ["pf-empresa", "pf-consultor", "pf-status", "pf-responsavel", "pf-status-pagamento", "pf-despachante", "pf-fornecedor", "pf-cia-aerea", "pf-modal"];
+          const nomes = ["pf-compra", "pf-empresa", "pf-consultor", "pf-status", "pf-responsavel", "pf-status-pagamento", "pf-despachante", "pf-fornecedor", "pf-cia-aerea", "pf-modal"];
           for (const id of nomes) {
             await rolarParaCampo(page, id);
             await campo(page, id).click();
@@ -545,14 +547,18 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           const col2 = (util - 10) / 2;
 
           // Linha 1 (abaixo de lg): Paciente em linha inteira; Pasta | PO em 2 colunas, abaixo dele.
-          // Linha 2: Nº Ordem (estreito, 5rem = 80px) na borda esquerda | Nº do processo (o resto da linha).
-          // Ordem visual = ordem do DOM (sem order-*): Paciente → Pasta → PO → Nº Ordem → Nº do processo.
+          // Linha 2: Nº Ordem (estreito, 5rem = 80px) na borda esquerda | Compra (8,5rem = 136px abaixo de lg) | Nº do processo.
+          // De sm em diante os três na mesma linha (o Nº do processo com o resto dela); no celular o Nº do processo vai para a
+          // linha de baixo, em largura total.
+          // Ordem visual = ordem do DOM (sem order-*): Paciente → Pasta → PO → Nº Ordem → Compra → Nº do processo.
           // `remessa` é a caixa do CONTAINER do stepper (− campo +), que ocupa a coluna do grid; o input central é só o miolo.
           const larguraRemessa = 80;
+          const larguraCompra = 136;
           const paciente = await b("pf-paciente");
           const pasta = await b("pf-pasta");
           const ordemPo = await b("pf-numero-po");
           const remessa = await caixaNoCorpo(campo(page, "pf-numero-remessa").locator("xpath=.."), "stepper do Nº Ordem");
+          const compra = await b("pf-compra");
           const numero = await b("pf-numero-processo");
           expect(paciente.width, "Paciente em largura total da coluna").toBeCloseTo(util, 0);
           mesmaLinha(pasta, ordemPo, "Pasta | PO");
@@ -564,9 +570,24 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           abaixoDe(remessa, ordemPo, "Nº Ordem (abaixo de PO)");
           expect(Math.abs(remessa.x - pasta.x), "Nº Ordem na borda esquerda").toBeLessThanOrEqual(1);
           expect(remessa.width, "Nº Ordem estreito").toBeCloseTo(larguraRemessa, 0);
-          mesmaLinha(remessa, numero, "Nº Ordem | Nº do processo");
-          expect(numero.x).toBeGreaterThan(direita(remessa));
-          expect(numero.width, "Nº do processo ocupa o resto da linha").toBeCloseTo(util - larguraRemessa - 10, 0);
+          mesmaLinha(remessa, compra, "Nº Ordem | Compra");
+          expect(compra.x, "Compra logo depois do Nº Ordem").toBeCloseTo(direita(remessa) + 10, 0);
+          expect(compra.width, "Compra com a largura da trilha (não estica)").toBeCloseTo(larguraCompra, 0);
+          expect(compra.height, "Compra com 44px, como o Nº Ordem").toBeCloseTo(remessa.height, 0);
+          expect(
+            await campo(page, "pf-compra").locator("span.truncate").evaluate((s) => s.scrollWidth > s.clientWidth + 0.5),
+            "valor da Compra cortado",
+          ).toBe(false);
+          if (tablet) {
+            mesmaLinha(compra, numero, "Compra | Nº do processo");
+            expect(numero.x).toBeCloseTo(direita(compra) + 10, 0);
+            expect(numero.width, "Nº do processo ocupa o resto da linha").toBeCloseTo(util - larguraRemessa - larguraCompra - 2 * 10, 0);
+          } else {
+            abaixoDe(numero, remessa, "Nº do processo (abaixo do Nº Ordem)");
+            abaixoDe(numero, compra, "Nº do processo (abaixo da Compra)");
+            expect(numero.x, "Nº do processo na borda esquerda").toBeCloseTo(paciente.x, 0);
+            expect(numero.width, "Nº do processo em linha inteira").toBeCloseTo(util, 0);
+          }
           expect(direita(numero), "Nº do processo vai até a borda útil").toBeCloseTo(paciente.x + util, 0);
           expect(direita(numero), "Nº do processo termina onde termina o PO").toBeCloseTo(direita(ordemPo), 0);
           // A Pasta comporta o MAIOR valor da máscara ("2026 - 234" = 10 caracteres, mono 16px = 96px) sem cortar.
@@ -613,7 +634,7 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           // os botões "+" e ✕ na linha de baixo; sem campo de dosagem; o Local de entrega fecha o bloco, em largura total.
           const fsMed = await caixaNoCorpo(page.locator("#pf-medicamento-nome-0").locator("xpath=ancestor::fieldset"), "fieldset Medicamentos");
           expect(fsMed.width).toBeCloseTo(util, 0);
-          abaixoDe(fsMed, remessa, "Medicamentos e local de entrega");
+          abaixoDe(fsMed, numero, "Medicamentos e local de entrega");
           const mQtd = await b("pf-medicamento-quantidade-0");
           const mNome = await b("pf-medicamento-nome-0");
           await expect(campo(page, "pf-medicamento-dosagem-0")).toHaveCount(0);
@@ -866,11 +887,12 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           if (modo === "novo") {
             expect(m.metodo).toBe("POST");
             expect(m.url).toBe("/api/processos");
-            expect(m.corpo).toMatchObject({ paciente: "Samuel Correia de Medeiros", consultor: "Alessandra" });
+            expect(m.corpo).toMatchObject({ paciente: "Samuel Correia de Medeiros", consultor: "Alessandra", compra: "importacao" });
           } else {
             expect(m.metodo).toBe("PATCH");
             expect(m.url).toBe(`/api/processos/${processoId}`);
             expect(m.corpo).toMatchObject({ numeroAwb: "ZZ999999999BR" });
+            expect(m.corpo, "a Compra não mudou: não vai no PATCH").not.toHaveProperty("compra");
           }
         });
       });

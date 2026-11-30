@@ -21,6 +21,7 @@ import {
   RESPONSAVEL_OPTIONS,
   STATUS_OPTIONS,
   STATUS_PAGAMENTO_OPTIONS,
+  TIPO_COMPRA_OPTIONS,
 } from "../../utils/processoOptions";
 import {
   BOTAO_REMOVER_CLASS,
@@ -269,7 +270,7 @@ function aoCancelarEntrega(): void {
         @submit.prevent="handleSubmit"
       >
         <!-- Ordem dos blocos (a ordem do DOM é a ordem de tabulação; nenhum tabindex positivo):
-             1) Paciente / Pasta / Nº Ordem  2) Nº Remessa / Nº do processo  3) Medicamentos e local de entrega
+             1) Paciente / Pasta / Nº Ordem  2) Nº Remessa / Compra / Nº do processo  3) Medicamentos e local de entrega
              4) Empresa / Responsável / Consultor / Fornecedor  5) Status / Pagamento  6) Envio e desembaraço (Envio /
              Cia. aérea / Nº AWB / Despachante)  7) Transportadora nacional  8) Datas  9) Pendências.
              Cada linha e cada fieldset é filho DIRETO deste contêiner: em lg+ ele vira `contents` e os filhos passam a ser
@@ -320,12 +321,23 @@ function aoCancelarEntrega(): void {
           </div>
 
           <!-- Linha 2: Nº Remessa (estreito: 5rem = 80px, cabem 2 dígitos + as setas dentro do campo; mais dígitos rolam dentro
-               do input) / Nº do processo (TODO o resto da linha, sem teto de largura: termina na mesma borda direita da linha 1). -->
-          <div class="grid grid-cols-[5rem_minmax(0,1fr)] gap-x-2.5">
+               do input) / Compra / Nº do processo (TODO o resto da linha, sem teto de largura: termina na mesma borda direita da
+               linha 1). A Compra tem o tamanho de "Importação", a maior opção, inteira com a seta. Medido no Chromium com a Inter:
+               abaixo de lg (16px) o botão precisa de 130px (texto 86px + 44 de padding, borda, vão e seta) → 8,5rem = 136px;
+               em lg+ (13,5px) precisa de 117px (texto 73px) → 8rem = 128px. As trilhas são FIXAS: com "auto", a coluna da Compra
+               mudaria de largura ao trocar o valor e o Nº do processo se mexeria. Abaixo de sm o 3º filho (Nº do processo) vai
+               para a linha de baixo, em linha inteira. As larguras e o col-span vêm do CONTÊINER: nenhuma célula tem largura nem
+               col-span. -->
+          <div class="grid grid-cols-[5rem_8.5rem_minmax(0,1fr)] gap-x-2.5 gap-y-3.5 max-sm:[&>*:nth-child(3)]:col-span-full lg:grid-cols-[5rem_8rem_minmax(0,1fr)]">
             <div>
               <label for="pf-numero-remessa" :class="LABEL_CLASS">Nº Ordem</label>
               <!-- Input de quantidade (−, campo, +): ver ProcessoRemessaStepper.vue. Mínimo 1; vazio/0 vira 1. -->
               <ProcessoRemessaStepper id="pf-numero-remessa" v-model="form.numeroRemessa" rotulo="Nº Ordem" />
+            </div>
+            <!-- Compra (Importação | Nacional): campo simples. Escolher Nacional não limpa, trava nem esconde nada. -->
+            <div :class="SELECT_CAMPO_CLASS">
+              <label for="pf-compra" :class="LABEL_CLASS">Compra</label>
+              <AppSelect id="pf-compra" v-model="form.compra" :options="TIPO_COMPRA_OPTIONS" />
             </div>
             <div>
               <label for="pf-numero-processo" :class="LABEL_CLASS">Nº do processo</label>

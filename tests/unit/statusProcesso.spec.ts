@@ -231,6 +231,7 @@ describe("formulário", () => {
     const form = {
       paciente: "Fulano",
       numeroRemessa: "1",
+      compra: "importacao",
       numeroPo: "",
       pasta: "2026 - 1",
       empresa: "FARMAURORA",

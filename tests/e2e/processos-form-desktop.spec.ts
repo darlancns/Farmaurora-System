@@ -265,9 +265,11 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
           const larguraPasta = 112;
           const larguraPo = 128; // a máscara "PO26-10-0471" (12 caracteres = 97px em mono 13,5px) + 22 de padding e borda = 119px; 9px de sobra, como a Pasta
           const larguraPaciente = util - larguraPasta - larguraPo - 2 * 10; // 418px
-          // Linha 2: Nº Ordem (5rem = 80px) | Nº do processo (TODO o resto da linha, sem teto: 678 − 80 − 10 = 588px).
+          // Linha 2: Nº Ordem (5rem = 80px) | Compra (8rem = 128px em lg+) | Nº do processo (TODO o resto da linha, sem teto:
+          // 678 − 80 − 128 − 2×10 = 450px).
           const larguraRemessa = 80;
-          const larguraNumeroProcesso = util - larguraRemessa - 10;
+          const larguraCompra = 128;
+          const larguraNumeroProcesso = util - larguraRemessa - larguraCompra - 2 * 10;
           // Dentro de um fieldset: borda 1+1 e padding 12+12.
           const interno = util - 2 - 24;
           const colEnvio = (interno - 10) / 2; // Envio e desembaraço: grade de 2 colunas iguais
@@ -300,10 +302,20 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
           expect(await page.locator("#pf-numero-po").inputValue()).toBe("PO26-10-0471");
           expect((await b("pf-numero-po")).width, "PO mantém a largura").toBeCloseTo(larguraPo, 0);
 
-          // Linha 2: Nº Ordem (estreito) | Nº do processo, abaixo da linha 1. O Nº Ordem sai da linha 1.
+          // Linha 2: Nº Ordem (estreito) | Compra | Nº do processo, abaixo da linha 1. O Nº Ordem sai da linha 1.
           const remessa = await b("pf-numero-remessa");
+          const compra = await b("pf-compra");
           const numeroProcesso = await b("pf-numero-processo");
           mesmaLinha(remessa, numeroProcesso, "Nº Ordem | Nº do processo");
+          mesmaLinha(remessa, compra, "Nº Ordem | Compra");
+          expect(compra.x, "Compra logo depois do Nº Ordem").toBeCloseTo(direita(remessa) + 10, 0);
+          expect(compra.width, "Compra com a largura da trilha (não estica)").toBeCloseTo(larguraCompra, 0);
+          expect(Math.abs(compra.height - paciente.height), "Compra com a altura de um campo de texto").toBeLessThanOrEqual(1);
+          expect(
+            await page.locator("#pf-compra span.truncate").evaluate((s) => s.scrollWidth > s.clientWidth + 0.5),
+            "valor da Compra cortado",
+          ).toBe(false);
+          expect(numeroProcesso.x).toBeCloseTo(direita(compra) + 10, 0);
           expect(remessa.y).toBeGreaterThan(embaixo(paciente) - 1);
           expect(Math.abs(remessa.x - paciente.x), "Nº Ordem na borda esquerda").toBeLessThanOrEqual(1);
           expect(remessa.width, "Nº Ordem estreito").toBeCloseTo(larguraRemessa, 0);
@@ -497,6 +509,7 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
             "pf-paciente": "13.5px",
             "pf-pasta": "13.5px",
             "pf-numero-remessa": "13.5px", // o número usa a mesma fonte e o mesmo padding dos demais campos
+            "pf-compra": "13.5px",
             "pf-empresa": "13.5px",
             "pf-awb": "13.5px",
             "pf-medicamento-nome-0": "13px",
@@ -540,7 +553,7 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
         test("lista do AppSelect: absoluta logo abaixo do campo, w-max, até 224px, como antes", async ({ page }) => {
           // pf-despachante é a célula da coluna da direita do bloco Envio e desembaraço: a lista aberta (w-max, até 320px)
           // não pode gerar rolagem horizontal no formulário nem passar da borda direita do modal.
-          for (const id of ["pf-empresa", "pf-consultor", "pf-modal", "pf-cia-aerea", "pf-despachante"]) {
+          for (const id of ["pf-compra", "pf-empresa", "pf-consultor", "pf-modal", "pf-cia-aerea", "pf-despachante"]) {
             await page.locator(`#${id}`).evaluate((el) => el.scrollIntoView({ block: "center" }));
             await page.locator(`#${id}`).click();
             const lista = page.locator(`#${id}-listbox`);
