@@ -7,6 +7,8 @@ import { describe, expect, it } from "vitest";
 // contrato: compras e pré-cadastro SEM delete; as filhas (ordens e itens) COM delete.
 
 const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
+// Migration do FOLLOW-UP que tem "compra" no nome (o campo "Compra" do processo): não é do módulo Compras.
+const ARQUIVO_FOLLOW_UP_COMPRA = "20261130150000_follow_up_compra.sql";
 const arquivo = readdirSync(MIGRATIONS_DIR).find((nome) => nome.endsWith("_compras.sql"));
 const bruto = arquivo ? readFileSync(join(MIGRATIONS_DIR, arquivo), "utf-8") : "";
 // Sem os comentários (-- até o fim da linha): o que vale é o SQL que roda.
@@ -35,11 +37,17 @@ describe("migration de Compras", () => {
     // Tudo o que existe é anterior a ela, EXCETO a função que levou o renomear de consultor a `compras` (que só faz sentido depois da tabela)
     // e a migration que transformou as compras em "uma por fornecedor" (20261121130000, testada no bloco do fim deste arquivo), e as
     // migrations que NÃO são de Compras e vieram depois (ex.: 20261123120000_follow_up_entrega, do Follow-Up): a regra vale para as de Compras.
+    // A 20261130150000_follow_up_compra TEM "compra" no nome, mas é do Follow-Up (coluna follow_up.compra, guardada em
+    // followUpCompraMigration.spec.ts): a lista é de nomes exatos, então qualquer outro arquivo novo com "compra" continua reprovando.
     const posteriores = anteriores.filter((ts) => ts > "20261119190000");
-    const posterioresDeCompras = readdirSync(MIGRATIONS_DIR)
+    const posterioresComCompraNoNome = readdirSync(MIGRATIONS_DIR)
       .filter((n) => /^\d{14}_/.test(n) && n.slice(0, 14) > "20261119190000" && /compra/.test(n))
-      .map((n) => n.slice(0, 14));
-    expect(posterioresDeCompras).toEqual(["20261120120000", "20261121130000"]);
+      .sort();
+    expect(posterioresComCompraNoNome).toEqual([
+      "20261120120000_renomear_consultor_compras.sql",
+      "20261121130000_compras_uma_por_fornecedor.sql",
+      ARQUIVO_FOLLOW_UP_COMPRA,
+    ]);
     expect(readdirSync(MIGRATIONS_DIR).some((n) => n === "20261120120000_renomear_consultor_compras.sql")).toBe(true);
     for (const ts of anteriores.filter((t) => !posteriores.includes(t))) expect(ts < "20261119190000", ts).toBe(true);
     expect(anteriores).toContain("20261119160000");
@@ -296,7 +304,8 @@ describe("migration de Compras: uma compra por fornecedor", () => {
     expect(nomes).toContain(ARQUIVO_NOVO);
     expect(ARQUIVO_NOVO > "20261119190000_compras.sql").toBe(true);
     expect(ARQUIVO_NOVO > ARQUIVO_FUNCAO_ANTERIOR).toBe(true);
-    expect(nomes.filter((n) => /^\d{14}_/.test(n) && n > ARQUIVO_NOVO && /compra/.test(n))).toEqual([]); // é a última DE COMPRAS (migrations de outras áreas podem vir depois)
+    // é a última DE COMPRAS (migrations de outras áreas podem vir depois; a única delas com "compra" no nome é a do Follow-Up)
+    expect(nomes.filter((n) => /^\d{14}_/.test(n) && n > ARQUIVO_NOVO && /compra/.test(n) && n !== ARQUIVO_FOLLOW_UP_COMPRA)).toEqual([]);
     expect(brutoNovo.split(/\r?\n/)[0]).toBe("-- JÁ APLICADA EM PRODUÇÃO EM 21/11/2026; NÃO REAPLICAR.");
   });
 
