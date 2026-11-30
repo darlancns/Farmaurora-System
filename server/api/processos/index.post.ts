@@ -11,6 +11,7 @@ import {
   erroDatasIso,
   erroIdProcesso,
   erroStatusLegado,
+  erroTipoCompra,
   erroValoresEntrega,
   dataEntregaDoCorpo,
   isValidProcessoPayload,
@@ -23,6 +24,7 @@ import {
 import { avisarConsultorDeItensNovos } from "../../utils/notificacoesProcesso";
 import { erroDoConsultorEnviado } from "../../utils/consultoresCadastro";
 import { NUMERO_REMESSA_PADRAO } from "../../../shared/utils/numeroRemessa";
+import { TIPO_COMPRA_PADRAO } from "../../../shared/constants/processos";
 import { padroesAoEntregar } from "../../../shared/utils/entregaPadroes";
 import type { AuthUser } from "../../../shared/types/auth";
 import type { Processo } from "../../../shared/types/processo";
@@ -52,6 +54,12 @@ export default defineEventHandler(async (event): Promise<Processo> => {
   const erroId = erroIdProcesso(body);
   if (erroId) {
     throw createError({ statusCode: 400, statusMessage: erroId });
+  }
+
+  // Compra: presente, só "importacao" ou "nacional" (null e "" também são 400).
+  const erroCompra = erroTipoCompra(body);
+  if (erroCompra) {
+    throw createError({ statusCode: 400, statusMessage: erroCompra });
   }
 
   if (!isValidProcessoPayload(body)) {
@@ -127,6 +135,8 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     medicamentos: medicamentosCanonicos(resto.medicamentos),
     pasta,
     numeroRemessa,
+    // Compra: ausente (formulário ou aba sem o campo) = "importacao". Sempre vai ao insert e volta na resposta.
+    compra: body.compra ?? TIPO_COMPRA_PADRAO,
     ...(cia ? { companhiaAerea: cia } : {}),
     ...(po ? { numeroPo: po } : {}),
     ...(pagamentoTransportadora ? { pagamentoTransportadora } : {}),

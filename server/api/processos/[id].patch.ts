@@ -16,6 +16,7 @@ import {
   erroDataEntregaFutura,
   erroDatasIso,
   erroStatusLegado,
+  erroTipoCompra,
   erroValoresEntrega,
   isValidProcessoPatch,
   isVersaoValida,
@@ -67,6 +68,13 @@ export default defineEventHandler(async (event): Promise<Processo> => {
   const erroEntrega = erroValoresEntrega(body) ?? erroDataEntregaFutura(body);
   if (erroEntrega) {
     throw createError({ statusCode: 400, statusMessage: erroEntrega });
+  }
+
+  // Compra: presente, só "importacao" ou "nacional" (null e "" também são 400); sem a chave, a coluna não é tocada. Campo
+  // simples: não exige `versao`, não gera linha na timeline nem aviso.
+  const erroCompra = erroTipoCompra(body);
+  if (erroCompra) {
+    throw createError({ statusCode: 400, statusMessage: erroCompra });
   }
 
   if (!isValidProcessoPatch(body)) {
