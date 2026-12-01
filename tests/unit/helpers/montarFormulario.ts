@@ -2,7 +2,7 @@ import { createApp, defineComponent, h, nextTick, ref, type Ref } from "vue";
 import type { Compra, MudancasCompra } from "../../../shared/types/compra";
 import CompraColunaDireita from "../../../app/components/compras/CompraColunaDireita.vue";
 import CompraFormulario from "../../../app/components/compras/CompraFormulario.vue";
-import { useCompraEditor, type CompraEditor } from "../../../app/composables/useCompraEditor";
+import { useCompraEditor, type ApiCompra, type CompraEditor } from "../../../app/composables/useCompraEditor";
 import type { AcoesCompra } from "../../../app/utils/comprasContexto";
 import { OPCOES_VAZIAS, type OpcoesFormulario } from "../../../app/utils/comprasOpcoes";
 import { compraDeTeste, compraVaziaDeTeste, itemDeTeste } from "./compraFixtures";
@@ -28,14 +28,17 @@ export interface FormularioMontado {
   pedidoDeFoco: Ref<number>;
 }
 
-export function montarFormulario(inicial: Compra, extra: { opcoes?: Partial<OpcoesFormulario>; podeEditar?: boolean; acoes?: AcoesCompra; comResumo?: boolean } = {}): FormularioMontado {
+export function montarFormulario(
+  inicial: Compra,
+  extra: { opcoes?: Partial<OpcoesFormulario>; podeEditar?: boolean; acoes?: AcoesCompra; comResumo?: boolean; salvar?: ApiCompra["salvar"] } = {},
+): FormularioMontado {
   const somenteLeitura = ref(extra.podeEditar === false);
   const opcoes = ref<OpcoesFormulario>({ ...OPCOES_VAZIAS, ...(extra.opcoes ?? {}) });
   const pedidoDeFoco = ref(0);
   const mudancas: MudancasCompra[] = [];
   const editor = useCompraEditor({
     somenteLeitura: () => somenteLeitura.value,
-    api: { obter: async () => inicial, salvar: async () => inicial },
+    api: { obter: async () => inicial, salvar: extra.salvar ?? (async () => inicial) },
     debounceMs: 3_600_000, // nenhum autosave durante o teste
   });
   editor.definir(inicial);

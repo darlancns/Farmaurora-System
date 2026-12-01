@@ -223,6 +223,7 @@ describe("larguras: coluna do rótulo estreita e controles ocupando TODA a largu
 
   it("nenhum controle das linhas (fora o stepper de Ordens) tem largura máxima: todos vão até o fim da coluna de controle", () => {
     montado = montarFormulario(compraComUmMedicamento({ itens: [itemDeTeste(1), itemDeTeste(2)] }));
+    expect(qa("#compra-campos [data-seletor-moeda]")).toHaveLength(4); // a largura fixa do seletor também não é max-w-
     for (const linha of qa<HTMLElement>("#compra-campos [data-linha]")) {
       if (linha.getAttribute("data-linha") === "ordens") continue;
       expect(linha.innerHTML, linha.getAttribute("data-linha")!).not.toMatch(/(^|[\s"'])max-w-/); // (o `[&_ul]:max-w` da lista suspensa não conta)
@@ -238,13 +239,16 @@ describe("larguras: coluna do rótulo estreita e controles ocupando TODA a largu
     expect(etiqueta.parentElement!.className).toContain("gap-x-1");
   });
 
-  it("dinheiro: o rótulo não leva '(US$)' e o campo mostra 'US$' como prefixo DENTRO do input (decorativo, fora do nome acessível)", () => {
-    montado = montarFormulario(compraComUmMedicamento());
+  it.each([
+    ["USD", "US$"],
+    ["EUR", "€"],
+  ] as const)("dinheiro em %s: o rótulo não leva o símbolo e o campo mostra '%s' como prefixo DENTRO do input (decorativo, fora do nome acessível)", (moeda, simbolo) => {
+    montado = montarFormulario(compraComUmMedicamento({ moeda }));
     for (const linha of ["valor_unitario", "valor_real", "frete", "frete_real"]) {
       const el = q<HTMLElement>(`[data-linha="${linha}"]`)!;
-      expect(texto(el.querySelector("label"))).not.toContain("US$");
+      expect(texto(el.querySelector("label"))).not.toMatch(/US\$|€/);
       const prefixo = el.querySelector<HTMLElement>("[data-prefixo-moeda]")!;
-      expect(texto(prefixo)).toBe("US$");
+      expect(texto(prefixo)).toBe(simbolo);
       expect(prefixo.getAttribute("aria-hidden")).toBe("true");
       expect(prefixo.parentElement!.querySelector("input")!.getAttribute("style")).toContain("padding-left");
     }

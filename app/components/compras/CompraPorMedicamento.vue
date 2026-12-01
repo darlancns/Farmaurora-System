@@ -19,6 +19,8 @@ const props = defineProps<{
 
 defineSlots<{
   default(props: { item: ItemCompra; indice: number; idControle: string; nomeAcessivel: string | undefined; total: number }): unknown;
+  /** UM por linha (não por medicamento), antes dos controles: o seletor de moeda (ver CompraCampo). */
+  lateral?(): unknown;
 }>();
 
 const varios = computed(() => props.itens.length > 1);
@@ -27,6 +29,9 @@ const idControle = (item: ItemCompra): string => `compra-item-${item.id}-${props
 
 <template>
   <CompraCampo :id-linha="idLinha" :rotulo="rotulo" :para="itens.length === 1 ? idControle(itens[0]!) : undefined" :erro="erro">
+    <template v-if="$slots.lateral" #lateral>
+      <slot name="lateral" />
+    </template>
     <p v-if="itens.length === 0" class="pt-2 text-[13px] text-ink-soft">Sem medicamento: adicione um na linha Medicamento.</p>
     <div v-else-if="!varios">
       <slot :item="itens[0]!" :indice="0" :id-controle="idControle(itens[0]!)" :nome-acessivel="undefined" :total="1" />
