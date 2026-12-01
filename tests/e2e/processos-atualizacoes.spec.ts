@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { assertSupabaseLocal } from "./_guards/supabaseLocal";
 import { lerEnv } from "./_guards/supabaseEnv";
 import { fixarVisaoLista } from "./_helpers/visaoProcessos";
+import { barraDoProcesso, fecharBarra } from "./_helpers/barraProcesso";
 
 // Atualizações (timeline) de um processo: adicionar, editar, cancelar, excluir com confirmação, falha
 // de salvamento, conflito de versão (409), cargo somente-leitura e aba Entregues.
@@ -83,20 +84,20 @@ async function login(page: Page, email: string, password: string): Promise<void>
   }).toPass({ timeout: 45000 });
 }
 
-// Abre o detalhe do processo na aba "Em andamento" (grupo do consultor "André Vitório").
-async function abrirDetalhe(page: Page, id: string = ID): Promise<void> {
+// Abre a barra do processo pela aba "Em andamento" (grupo do consultor "André Vitório").
+async function abrirBarra(page: Page, id: string = ID): Promise<void> {
   await page.goto("/processos", { waitUntil: "networkidle" });
   await page.locator("#processo-group-list button").filter({ hasText: "André Vitório" }).first().click();
-  await page.locator(`#processo-row-${id} > button`).click();
-  await expect(page.locator(`#processo-detail-${id}`)).toBeVisible();
+  await page.locator(`#btn-linha-processo-${id}`).click();
+  await expect(barraDoProcesso(page, id)).toBeVisible();
 }
 
-// Abre o detalhe do processo na aba "Entregues".
-async function abrirDetalheEntregue(page: Page, id: string = ID_ENTREGUE): Promise<void> {
+// Abre a barra do processo pela aba "Entregues" (clicando no nome).
+async function abrirBarraEntregue(page: Page, id: string = ID_ENTREGUE): Promise<void> {
   await page.goto("/processos", { waitUntil: "networkidle" });
   await page.locator("#tab-entregues").click();
   await page.locator(`#btn-toggle-entregue-${id}`).click();
-  await expect(page.locator(`#processo-detail-${id}`)).toBeVisible();
+  await expect(barraDoProcesso(page, id)).toBeVisible();
 }
 
 const item = (page: Page, id: string, indice: number) => page.locator(`#atualizacao-${id}-${indice}`);
@@ -117,7 +118,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("adiciona uma atualização; campos só limpam depois de gravar", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     const form = page.locator(`#form-nova-atualizacao-${ID}`);
     await form.locator('input[placeholder="Data (ex: 31/08)"]').fill("05/11");
     await form.locator('input[placeholder="Nova atualização..."]').fill("nova frase de teste");
@@ -135,7 +136,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("clique duplo em Adicionar grava uma só atualização", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     const form = page.locator(`#form-nova-atualizacao-${ID}`);
     await form.locator('input[placeholder="Nova atualização..."]').fill("Clique duplo");
     await form.getByRole("button", { name: "Adicionar" }).dblclick();
@@ -147,7 +148,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("texto vazio não adiciona", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     const form = page.locator(`#form-nova-atualizacao-${ID}`);
     await form.locator('input[placeholder="Nova atualização..."]').fill("   ");
     await form.getByRole("button", { name: "Adicionar" }).click();
@@ -156,7 +157,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("edita inline: data e texto, com capitalização; persiste", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     await page.locator(`#btn-edit-atualizacao-${ID}-0`).click();
 
     const texto = page.locator(`#input-edit-atualizacao-texto-${ID}-0`);
@@ -173,12 +174,12 @@ test.describe.serial("Atualizações do processo", () => {
 
     await page.reload({ waitUntil: "networkidle" });
     await page.locator("#processo-group-list button").filter({ hasText: "André Vitório" }).first().click();
-    await page.locator(`#processo-row-${ID} > button`).click();
+    await page.locator(`#btn-linha-processo-${ID}`).click();
     await expect(item(page, ID, 0)).toContainText("Embarque reagendado");
   });
 
   test("a data pode ficar vazia ao editar; texto vazio não salva", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     await page.locator(`#btn-edit-atualizacao-${ID}-0`).click();
     await page.locator(`#input-edit-atualizacao-data-${ID}-0`).fill("");
     await page.locator(`#btn-save-atualizacao-${ID}-0`).click();
@@ -193,7 +194,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("cancelar a edição (botão e Esc) descarta o que foi digitado", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
 
     await page.locator(`#btn-edit-atualizacao-${ID}-0`).click();
     await page.locator(`#input-edit-atualizacao-texto-${ID}-0`).fill("Descartar isto");
@@ -210,7 +211,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("exclui com confirmação que mostra o texto; Cancelar mantém", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
 
     await page.locator(`#btn-delete-atualizacao-${ID}-0`).click();
     const dialogo = page.locator("#confirm-dialog-overlay");
@@ -229,7 +230,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("botões são <button> reais, com aria-label e alcançáveis pelo teclado", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     const editar = page.getByRole("button", { name: "Editar atualização de 01/09" });
     const excluir = page.getByRole("button", { name: "Excluir atualização de 01/09" });
     await expect(editar).toBeVisible();
@@ -243,7 +244,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("falha de salvamento mantém o texto digitado e mostra o erro; tentar de novo funciona", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     const rota = `**/api/processos/${ID}`;
     await page.route(rota, (route) =>
       route.request().method() === "PATCH"
@@ -274,7 +275,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("falha ao editar mantém a edição aberta com o texto digitado", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
     await page.route(`**/api/processos/${ID}`, (route) =>
       route.request().method() === "PATCH"
         ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ statusMessage: "Falha forçada" }) })
@@ -290,7 +291,7 @@ test.describe.serial("Atualizações do processo", () => {
   });
 
   test("409: outra pessoa alterou o processo — recarrega, avisa e preserva o texto digitado", async ({ page }) => {
-    await abrirDetalhe(page);
+    await abrirBarra(page);
 
     // Outra pessoa grava uma atualização (e o updated_at muda) depois que esta tela carregou.
     const deOutra = { data: "07/11", texto: "Registrada por outra pessoa." };
@@ -336,8 +337,8 @@ test.describe.serial("Atualizações do processo", () => {
     expect(pagamento.status()).toBe(200);
   });
 
-  test("aba Entregues: expande, mostra as atualizações e permite adicionar, editar e excluir", async ({ page }) => {
-    await abrirDetalheEntregue(page);
+  test("aba Entregues: o nome abre a barra, que mostra as atualizações e permite adicionar, editar e excluir", async ({ page }) => {
+    await abrirBarraEntregue(page);
     await expect(item(page, ID_ENTREGUE, 0)).toContainText(SEMENTE[0]!.texto);
 
     // adicionar
@@ -359,9 +360,9 @@ test.describe.serial("Atualizações do processo", () => {
     await expect(page.locator(`[id^="atualizacao-${ID_ENTREGUE}-"]`)).toHaveCount(2);
     expect(await atualizacoesNoBanco(ID_ENTREGUE)).toEqual(SEMENTE);
 
-    // recolher
-    await page.locator(`#btn-toggle-entregue-${ID_ENTREGUE}`).click();
-    await expect(page.locator(`#processo-detail-${ID_ENTREGUE}`)).toHaveCount(0);
+    // fechar: o foco volta ao nome
+    await fecharBarra(page);
+    await expect(page.locator(`#btn-toggle-entregue-${ID_ENTREGUE}`)).toBeFocused();
   });
 });
 
@@ -385,16 +386,19 @@ test.describe.serial("Atualizações do processo — consultor (somente leitura)
 
   test("não vê Editar, Excluir nem o formulário — em andamento e em entregues", async ({ page }) => {
     await page.goto("/processos", { waitUntil: "networkidle" });
-    await page.locator(`#processo-row-${ID_CONSULTOR} > button`).click();
-    const detalhe = page.locator(`#processo-detail-${ID_CONSULTOR}`);
-    await expect(detalhe).toContainText(SEMENTE[0]!.texto);
+    await page.locator(`#btn-linha-processo-${ID_CONSULTOR}`).click();
+    const barra = barraDoProcesso(page, ID_CONSULTOR);
+    await expect(barra).toContainText(SEMENTE[0]!.texto);
+    await expect(barra.locator("button")).toHaveCount(1); // só o Fechar: sem Mover, Editar nem Excluir
     await expect(page.locator('[id^="btn-edit-atualizacao-"]')).toHaveCount(0);
     await expect(page.locator('[id^="btn-delete-atualizacao-"]')).toHaveCount(0);
     await expect(page.locator(`#form-nova-atualizacao-${ID_CONSULTOR}`)).toHaveCount(0);
 
+    await fecharBarra(page);
     await page.locator("#tab-entregues").click();
     await page.locator(`#btn-toggle-entregue-${ID_CONSULTOR_ENTREGUE}`).click();
-    await expect(page.locator(`#processo-detail-${ID_CONSULTOR_ENTREGUE}`)).toContainText(SEMENTE[0]!.texto);
+    await expect(barraDoProcesso(page, ID_CONSULTOR_ENTREGUE)).toContainText(SEMENTE[0]!.texto);
+    await expect(barraDoProcesso(page, ID_CONSULTOR_ENTREGUE).locator("button")).toHaveCount(1);
     await expect(page.locator('[id^="btn-edit-atualizacao-"]')).toHaveCount(0);
     await expect(page.locator('[id^="btn-delete-atualizacao-"]')).toHaveCount(0);
     await expect(page.locator(`#form-nova-atualizacao-${ID_CONSULTOR_ENTREGUE}`)).toHaveCount(0);

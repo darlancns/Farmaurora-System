@@ -85,16 +85,13 @@ async function login(page: Page, email: string, password: string): Promise<void>
   }).toPass({ timeout: 45000 });
 }
 
-// Abre o "Editar processo" (botão do detalhe no desktop, "Editar" do rodapé abaixo de lg).
+// Abre o "Editar processo" pela barra do processo, aberta a partir da linha da Lista.
 async function abrirEdicao(page: Page): Promise<void> {
   await page.goto("/processos", { waitUntil: "networkidle" });
   await page.locator("#processo-group-list button").filter({ hasText: "André Vitório" }).first().click();
-  await page.locator(`#processo-row-${ID} > button`).click();
-  await expect(page.locator(`#processo-detail-${ID}`)).toBeVisible();
-  await page
-    .locator(`#btn-edit-processo-${ID}:visible, #btn-edit-processo-footer-${ID}:visible`)
-    .first()
-    .click();
+  await page.locator(`#btn-linha-processo-${ID}`).click();
+  await expect(page.locator(`#processo-painel-${ID}`)).toBeVisible();
+  await page.locator("#btn-painel-editar").click();
   await expect(page.locator("#processo-form")).toBeVisible();
 }
 

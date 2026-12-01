@@ -202,19 +202,15 @@ async function abrirModal(page: Page, modo: Modo): Promise<void> {
   if (modo === "novo") {
     await page.getByRole("button", { name: "Novo processo" }).click();
   } else {
-    // Idempotente: na 2ª abertura (depois de Cancelar) o grupo e a linha já estão expandidos.
-    const linha = page.locator(`#processo-row-${processoId}`);
-    if (!(await linha.isVisible())) {
-      await page.locator("#processo-group-list button").filter({ hasText: "Alessandra" }).first().click();
+    // A busca (RUN) acha só este processo: o grupo abre sozinho (o processo, não). Na 2ª abertura (depois de fechar o
+    // formulário) a barra continua aberta.
+    if (!(await page.locator(`#processo-painel-${processoId}`).isVisible())) {
+      if (!(await page.locator(`#processo-row-${processoId}`).isVisible())) {
+        await page.locator("#processo-group-list button").filter({ hasText: "Alessandra" }).first().click();
+      }
+      await page.locator(`#btn-linha-processo-${processoId}`).click();
     }
-    if (!(await page.locator(`#processo-detail-${processoId}`).isVisible())) {
-      await page.locator(`#processo-row-${processoId} > button`).click();
-    }
-    const editar = page
-      .locator(`#btn-edit-processo-${processoId}, #btn-edit-processo-footer-${processoId}`)
-      .locator("visible=true")
-      .first();
-    await editar.click();
+    await page.locator("#btn-painel-editar").click();
   }
   await expect(page.locator("#processo-form")).toBeVisible();
 }
