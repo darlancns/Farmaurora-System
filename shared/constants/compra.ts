@@ -1,4 +1,17 @@
+import type { Moeda } from "../types/Pagamento";
+
 // Limites e formatos da Compra (validação do salvamento: shared/utils/compraValidacao.ts; o servidor não confia no cliente).
+
+// A MOEDA da compra (coluna compras.moeda; a CHECK compras_moeda_check aceita as mesmas duas). É da COMPRA, nunca do item: vale para o
+// valor unitário, o valor real, o frete e o valor real do frete. Trocar a moeda NÃO converte número nenhum.
+export const COMPRA_MOEDAS = ["USD", "EUR"] as const satisfies readonly Moeda[];
+/** A de uma compra nova, e a que vale quando o dado lido não traz uma moeda conhecida. */
+export const COMPRA_MOEDA_PADRAO: Moeda = "USD";
+
+/** Exatamente "USD" ou "EUR" (sem aparar nem mudar a caixa). */
+export function isMoedaCompra(valor: unknown): valor is Moeda {
+  return typeof valor === "string" && (COMPRA_MOEDAS as readonly string[]).includes(valor);
+}
 
 /** Teto de caracteres dos campos de UMA LINHA (paciente, médico, local, entrega, contatos, fornecedor, quantidade...). */
 export const COMPRA_LINHA_MAX = 300;

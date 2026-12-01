@@ -81,6 +81,33 @@ describe("Nº da compra (sequencia): inteiro de 1 a 9999, editável", () => {
   });
 });
 
+const ERRO_DA_MOEDA = 'Moeda inválida: use "USD" ou "EUR".';
+// Tudo o que NÃO é exatamente "USD" ou "EUR": nada é aparado, convertido para maiúsculas nem tratado como "vazio".
+const MOEDAS_RUINS: unknown[] = [null, "", "  ", "usd", "eur", "Eur", " USD", "USD ", "EUR\n", "GBP", "BRL", "US$", "€", "euro", "dolar", 0, 1, true, false, [], ["EUR"], {}];
+
+describe("moeda no salvamento (PATCH): só 'USD' ou 'EUR' exatos", () => {
+  it.each(["USD", "EUR"])("%s vai para `campos`", (moeda) => {
+    expect(valorDe(base({ moeda })).campos).toEqual({ moeda });
+  });
+
+  it.each(MOEDAS_RUINS.map((m) => [JSON.stringify(m), m]))("recusa %s com a mensagem da moeda", (_rotulo, moeda) => {
+    expect(erroDe(base({ moeda }))).toBe(ERRO_DA_MOEDA);
+  });
+
+  it("ausente = não muda: não entra em `campos` (nem como 'USD')", () => {
+    expect(valorDe(base({})).campos).not.toHaveProperty("moeda");
+    expect(valorDe(base({ paciente: "TESTE" })).campos).toEqual({ paciente: "TESTE" });
+  });
+
+  it("a moeda é da COMPRA: dentro de um item é campo desconhecido", () => {
+    expect(erroDe(base({ itens: [item({ moeda: "EUR" })] }))).toBe("Campo desconhecido (Medicamento 1): moeda.");
+  });
+
+  it("não é campo de texto (a lista que apara e aceita vazio)", () => {
+    expect(Object.keys(CAMPOS_TEXTO_COMPRA)).not.toContain("moeda");
+  });
+});
+
 describe("campos de texto da compra", () => {
   const CAMPOS = Object.keys(CAMPOS_TEXTO_COMPRA);
 
@@ -382,6 +409,35 @@ describe("o corpo de criar/duplicar: Nº da compra e o mês em que ela nasce", (
     expect(erro({ sequencia: 3, ano_mes: "2026-11" })).toBe("Campo desconhecido: ano_mes.");
     expect(erro({ sequencia: 3, cancelada: true })).toBe("Campo desconhecido: cancelada.");
     expect(erro(null)).toMatch(/^Nº da compra/);
+  });
+});
+
+describe("moeda no corpo de criar (POST) e de duplicar", () => {
+  const criar = (corpo: unknown) => validarNovaCompra(corpo, "2026-11", { aceitaMoeda: true });
+
+  it.each(["USD", "EUR"])("criar aceita %s, com e sem o mês", (moeda) => {
+    expect(criar({ sequencia: 14, moeda })).toEqual({ ok: true, valor: { sequencia: 14, moeda } });
+    expect(criar({ sequencia: 14, anoMes: "2026-10", moeda })).toEqual({ ok: true, valor: { sequencia: 14, anoMes: "2026-10", moeda } });
+  });
+
+  it("criar sem moeda: ela fica de fora (o store usa 'USD')", () => {
+    expect(criar({ sequencia: 14 })).toEqual({ ok: true, valor: { sequencia: 14 } });
+  });
+
+  it.each(MOEDAS_RUINS.map((m) => [JSON.stringify(m), m]))("criar recusa %s", (_rotulo, moeda) => {
+    expect(criar({ sequencia: 14, moeda })).toEqual({ ok: false, erro: ERRO_DA_MOEDA });
+  });
+
+  it("criar continua recusando chave desconhecida, mês e número ruins", () => {
+    expect(criar({ sequencia: 3, moeda: "EUR", cancelada: true })).toEqual({ ok: false, erro: "Campo desconhecido: cancelada." });
+    expect(criar({ moeda: "EUR" })).toMatchObject({ ok: false, erro: expect.stringMatching(/^Nº da compra/) });
+    expect(criar({ sequencia: 3, anoMes: "2031-01", moeda: "EUR" })).toMatchObject({ ok: false, erro: expect.stringMatching(/^Mês da compra inválido/) });
+  });
+
+  it("sem ligar `aceitaMoeda` (o /duplicar), `moeda` é campo desconhecido, mesmo válida", () => {
+    for (const opcoes of [undefined, {}, { aceitaMoeda: false }]) {
+      expect(validarNovaCompra({ sequencia: 14, moeda: "EUR" }, "2026-11", opcoes)).toEqual({ ok: false, erro: "Campo desconhecido: moeda." });
+    }
   });
 });
 

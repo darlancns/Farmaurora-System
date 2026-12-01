@@ -1,6 +1,8 @@
+import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../../shared/constants/compra";
 import { BRANDS_MEDICAMENTO, EMPRESAS_PROCESSO } from "../../shared/constants/processos";
 import type { Compra, CompraBusca, CompraDaLista, ItemCompra, ItemCompraEstado, StatusPreCadastro } from "../../shared/types/compra";
 import type { MomentoPagamentoResumo } from "../../shared/types/compraResumo";
+import type { Moeda } from "../../shared/types/Pagamento";
 import type { BrandMedicamento, EmpresaProcesso } from "../../shared/types/processo";
 import { itemDaLista } from "../../shared/utils/compraLista";
 import { compraParaBusca } from "../../shared/utils/compraParaBusca";
@@ -34,7 +36,7 @@ export function numericParaBanco(valor: number | null | undefined): number | nul
 
 // ── Linhas ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** As 34 colunas de `compras`. */
+/** As 35 colunas de `compras`. */
 export interface CompraRow {
   id: string;
   ano_mes: string;
@@ -47,6 +49,7 @@ export interface CompraRow {
   frete_real: string | number | null;
   empresa: string | null;
   numero_ordens: number | string | null;
+  moeda: string | null;
   paciente: string | null;
   processo_numero: string | null;
   medico: string | null;
@@ -105,6 +108,9 @@ const brandDe = (v: string | null): BrandMedicamento | "" => ((BRANDS_MEDICAMENT
 /** A empresa da compra: EMPRESAS_PROCESSO (o banco tem check); fora disso, a primeira (FARMAURORA, o padrão da coluna). */
 const empresaDe = (v: string | null): EmpresaProcesso => ((EMPRESAS_PROCESSO as readonly string[]).includes(v ?? "") ? (v as EmpresaProcesso) : EMPRESAS_PROCESSO[0]!);
 
+/** A moeda da compra (o banco tem check); ausente ou desconhecida vira "USD", o padrão da coluna. */
+const moedaDe = (v: string | null | undefined): Moeda => (isMoedaCompra(v) ? v : COMPRA_MOEDA_PADRAO);
+
 /** "Ordens": um inteiro >= 1 (a coluna tem check); lixo vira 1. */
 function numeroOrdensDe(v: number | string | null): number {
   const n = typeof v === "number" ? v : Number(v);
@@ -161,6 +167,7 @@ export function montarCompra(row: CompraRow, itens: readonly ItemRow[], statusPr
     cia: texto(row.cia),
     empresa: empresaDe(row.empresa),
     numeroOrdens: numeroOrdensDe(row.numero_ordens),
+    moeda: moedaDe(row.moeda),
     frete: numeroDoNumeric(row.frete),
     freteReal: numeroDoNumeric(row.frete_real),
     paciente: texto(row.paciente),

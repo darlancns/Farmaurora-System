@@ -15,7 +15,9 @@ import {
   COMPRA_REFERENCIA_ID_RE,
   COMPRA_TEXTO_LONGO_MAX,
   COMPRA_VALOR_MAX,
+  isMoedaCompra,
 } from "../constants/compra";
+import type { Moeda } from "../types/Pagamento";
 import type { BrandMedicamento } from "../types/processo";
 import type { CamposCompraEditaveis, CompraEstado, ItemCompraEstado, NovaCompraDTO } from "../types/compra";
 import type { MomentoPagamentoResumo } from "../types/compraResumo";
@@ -80,6 +82,13 @@ export function validarDinheiroCompra(v: unknown, rotulo: string): ResultadoComp
   if (v > COMPRA_VALOR_MAX) return falha(`${rotulo} é grande demais.`);
   if (Math.abs(v * 100 - Math.round(v * 100)) > 1e-6) return falha(`${rotulo} deve ter no máximo 2 casas decimais.`);
   return ok(Math.round(v * 100) / 100);
+}
+
+export const MOEDA_DA_COMPRA_ERRO = 'Moeda inválida: use "USD" ou "EUR".';
+
+/** A moeda: SÓ "USD" ou "EUR" exatos. Nada é aparado nem convertido, e null, vazio ou "usd" são recusados. "Ausente" é decidido por quem chama. */
+export function validarMoedaCompra(v: unknown): ResultadoCompra<Moeda> {
+  return isMoedaCompra(v) ? ok(v) : falha(MOEDA_DA_COMPRA_ERRO);
 }
 
 /** A mensagem do Nº da compra inválido (a mesma na tela e no servidor). */
@@ -162,6 +171,7 @@ const CHAVES_DA_COMPRA: readonly string[] = [
   ...Object.keys(CAMPOS_DINHEIRO_COMPRA),
   "sequencia",
   "numeroOrdens",
+  "moeda",
   "pagamentoMomento",
   "pendencias",
   "itens",
@@ -326,6 +336,11 @@ export function validarCompraSalvar(corpo: unknown): ResultadoCompra<CompraEstad
     if (!n.ok) return n;
     campos.numeroOrdens = n.valor;
   }
+  if (o.moeda !== undefined) {
+    const m = validarMoedaCompra(o.moeda);
+    if (!m.ok) return m;
+    campos.moeda = m.valor;
+  }
   if (o.pagamentoMomento !== undefined) {
     const m = o.pagamentoMomento;
     if (m !== null && !(COMPRA_MOMENTOS_PAGAMENTO as readonly unknown[]).includes(m)) {
@@ -363,17 +378,28 @@ export function validarMesDaNovaCompra(v: unknown, anoMesAtual: string): Resulta
 /**
  * O corpo de POST /api/compras e de /duplicar: o Nº da compra DIGITADO (obrigatório) e, se vier, o mês em que ela nasce → o corpo limpo, ou a
  * mensagem do 400. `anoMesAtual` é o mês corrente de Brasília (o servidor o passa; o teto do mês é o mês seguinte a ele).
+ * `aceitaMoeda` (SÓ o POST a liga) admite `moeda` no corpo, com a mesma regra do salvamento; sem ela no corpo, a compra nasce em "USD"
+ * (o padrão é do store). Desligada (o /duplicar), `moeda` é campo desconhecido: a cópia leva a moeda da original.
  */
-export function validarNovaCompra(corpo: unknown, anoMesAtual: string): ResultadoCompra<NovaCompraDTO> {
+export function validarNovaCompra(corpo: unknown, anoMesAtual: string, opcoes: { aceitaMoeda?: boolean } = {}): ResultadoCompra<NovaCompraDTO> {
   const o = objeto(corpo);
   if (!o) return falha(NUMERO_DA_COMPRA_ERRO);
-  const desconhecida = chavesDesconhecidas(o, ["sequencia", "anoMes"], "");
+  const desconhecida = chavesDesconhecidas(o, ["sequencia", "anoMes", ...(opcoes.aceitaMoeda === true ? ["moeda"] : [])], "");
   if (desconhecida) return falha(desconhecida);
   const n = validarNumeroDaCompra(o.sequencia);
   if (!n.ok) return n;
-  if (o.anoMes === undefined) return ok({ sequencia: n.valor });
-  const mes = validarMesDaNovaCompra(o.anoMes, anoMesAtual);
-  return mes.ok ? ok({ sequencia: n.valor, anoMes: mes.valor }) : mes;
+  const valor: NovaCompraDTO = { sequencia: n.valor };
+  if (o.anoMes !== undefined) {
+    const mes = validarMesDaNovaCompra(o.anoMes, anoMesAtual);
+    if (!mes.ok) return mes;
+    valor.anoMes = mes.valor;
+  }
+  if (o.moeda !== undefined) {
+    const moeda = validarMoedaCompra(o.moeda);
+    if (!moeda.ok) return moeda;
+    valor.moeda = moeda.valor;
+  }
+  return ok(valor);
 }
 
 /** O mês da lista (`?ano_mes=AAAA-MM`); ausente = o `padrao`. */

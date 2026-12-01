@@ -1,6 +1,7 @@
-import { CODIGO_NUMERO_JA_EXISTE, COMPRA_LISTA_POR_PAGINA } from "../../shared/constants/compra";
+import { CODIGO_NUMERO_JA_EXISTE, COMPRA_LISTA_POR_PAGINA, COMPRA_MOEDA_PADRAO } from "../../shared/constants/compra";
 import { EMPRESAS_PROCESSO } from "../../shared/constants/processos";
 import type { Compra, CompraBusca, CompraDaLista, CompraEstado, CamposCompraEditaveis, ItemCompraEstado, ListaCompras, StatusPreCadastro, TotaisDaLista } from "../../shared/types/compra";
+import type { Moeda } from "../../shared/types/Pagamento";
 import { compararDaLista, type OrdemDaLista } from "../../shared/utils/compraLista";
 import { descricaoDaCompra } from "../../shared/utils/compraMes";
 import { compararCompraBusca } from "../../shared/utils/compraParaBusca";
@@ -298,7 +299,7 @@ export async function listarComprasParaBusca(): Promise<CompraBusca[]> {
 
 // ── Criar, duplicar, cancelar ────────────────────────────────────────────────────────────────────────────────
 
-function linhaNova(id: string, agora: string, por: string, responsavel: string): Omit<CompraRow, "ano_mes" | "sequencia"> {
+function linhaNova(id: string, agora: string, por: string, responsavel: string, moeda: Moeda): Omit<CompraRow, "ano_mes" | "sequencia"> {
   return {
     id,
     cancelada: false,
@@ -309,6 +310,7 @@ function linhaNova(id: string, agora: string, por: string, responsavel: string):
     frete_real: null,
     empresa: EMPRESAS_PROCESSO[0]!,
     numero_ordens: 1,
+    moeda,
     paciente: "",
     processo_numero: "",
     medico: "",
@@ -342,15 +344,21 @@ export interface EntradaNovaCompra {
   agora?: Date;
 }
 
+/** Só a compra NOVA escolhe a moeda: a duplicada leva a da original. */
+export interface EntradaCriarCompra extends EntradaNovaCompra {
+  moeda?: Moeda;
+}
+
 /**
- * Cria uma compra VAZIA com o número DIGITADO: empresa FARMAURORA, numeroOrdens 1, sem medicamentos. `responsavel` começa com o nome de quem criou.
- * Número que já existe no mês (inclusive de compra cancelada) = 409; o servidor nunca escolhe outro número sozinho.
+ * Cria uma compra VAZIA com o número DIGITADO: empresa FARMAURORA, numeroOrdens 1, moeda "USD" (ou a que vier), sem medicamentos. `responsavel`
+ * começa com o nome de quem criou. Número que já existe no mês (inclusive de compra cancelada) = 409; o servidor nunca escolhe outro número sozinho.
  */
-export async function criarCompra(usuario: string, entrada: EntradaNovaCompra): Promise<Compra> {
+export async function criarCompra(usuario: string, entrada: EntradaCriarCompra): Promise<Compra> {
   const db = createSupabaseAdminClient();
   const agora = entrada.agora ?? new Date();
   const anoMes = entrada.anoMes ?? anoMesDeBrasilia(agora);
-  const row = await inserirCompra(db, linhaNova(randomId("cmp_"), agora.toISOString(), usuario, usuario), anoMes, entrada.sequencia);
+  const nova = linhaNova(randomId("cmp_"), agora.toISOString(), usuario, usuario, entrada.moeda ?? COMPRA_MOEDA_PADRAO);
+  const row = await inserirCompra(db, nova, anoMes, entrada.sequencia);
   return montarCompra(row, []);
 }
 
@@ -469,6 +477,7 @@ const COLUNA_DO_CAMPO: Record<keyof CamposCompraEditaveis, string> = {
   cia: "cia",
   empresa: "empresa",
   numeroOrdens: "numero_ordens",
+  moeda: "moeda",
   frete: "frete",
   freteReal: "frete_real",
   paciente: "paciente",

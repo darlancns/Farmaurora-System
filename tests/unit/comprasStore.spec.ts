@@ -187,11 +187,11 @@ describe("criarCompra — o número do mês", () => {
     expect(c.updatedAt).toBe("2026-11-19T15:00:00.000Z");
   });
 
-  it("a linha gravada tem exatamente as 34 colunas do schema novo (nada de vendedor, ordens, courier_simples, local_declarado, isencao_para)", async () => {
+  it("a linha gravada tem exatamente as 35 colunas do schema novo (nada de vendedor, ordens, courier_simples, local_declarado, isencao_para)", async () => {
     await criarCompra("Cris");
     const colunas = Object.keys(fake.linhas("compras")[0]!).sort();
-    expect(colunas).toHaveLength(34);
-    for (const c of ["consultor", "fornecedor", "envio", "cia", "frete", "frete_real", "empresa", "numero_ordens"]) expect(colunas, c).toContain(c);
+    expect(colunas).toHaveLength(35);
+    for (const c of ["consultor", "fornecedor", "envio", "cia", "frete", "frete_real", "empresa", "numero_ordens", "moeda"]) expect(colunas, c).toContain(c);
     for (const c of ["vendedor", "courier_simples", "local_declarado", "isencao_para"]) expect(colunas, c).not.toContain(c);
   });
 
@@ -220,6 +220,56 @@ describe("criarCompra — o número do mês", () => {
   it("um mês explícito vence o mês padrão", async () => {
     const c = await criarCompraDoStore("Cris", { sequencia: 2, anoMes: "2026-09" });
     expect(c.anoMes).toBe("2026-09");
+  });
+});
+
+describe("moeda da compra (USD | EUR)", () => {
+  const moedasNoBanco = (): unknown[] => fake.linhas("compras").map((r) => r.moeda);
+
+  it("a compra nova nasce em 'USD' (na linha gravada e na resposta), mesmo depois de uma compra em euro", async () => {
+    await criarCompraDoStore("Cris", { sequencia: 1, moeda: "EUR" });
+    const nova = await criarCompra("Cris", 2);
+    expect(nova.moeda).toBe("USD");
+    expect(moedasNoBanco()).toEqual(["EUR", "USD"]);
+  });
+
+  it("criar com a moeda pedida grava a pedida", async () => {
+    const c = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "EUR" });
+    expect(c.moeda).toBe("EUR");
+    expect((await obterCompra(c.id))!.moeda).toBe("EUR");
+  });
+
+  it("salvar troca a moeda nos dois sentidos SEM converter nem arredondar nenhum valor", async () => {
+    const c = await criarCompra("Cris");
+    const comValores = (await salvarCompra(c.id, estado(c, [item("itm_000001", "TESTE MED A", { valorUnitario: 8.83, valorReal: 1234567.89 })], { frete: 150.05, freteReal: 0 }), "Cris"))!;
+    const numeros = (x: Compra): unknown => [x.frete, x.freteReal, ...x.itens.map((i) => [i.valorUnitario, i.valorReal])];
+    const euro = (await salvarCompra(c.id, estado(comValores, undefined, { moeda: "EUR" }), "Cris"))!;
+    expect(euro.moeda).toBe("EUR");
+    expect(numeros(euro)).toEqual([150.05, 0, [8.83, 1234567.89]]);
+    const dolar = (await salvarCompra(c.id, estado(euro, undefined, { moeda: "USD" }), "Cris"))!;
+    expect(dolar.moeda).toBe("USD");
+    expect(numeros(dolar)).toEqual(numeros(comValores));
+  });
+
+  it("salvar SEM a moeda (aba aberta de antes do campo) não a altera", async () => {
+    const c = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "EUR" });
+    const salva = (await salvarCompra(c.id, estado(c, [item("itm_000001")], { paciente: "PACIENTE TESTE" }), "Cris"))!;
+    expect(salva.moeda).toBe("EUR");
+    expect(moedasNoBanco()).toEqual(["EUR"]);
+  });
+
+  it("duplicar COPIA a moeda da original; a original não muda", async () => {
+    const original = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "EUR" });
+    const copia = (await duplicarCompra(original.id, "Cris", 2))!;
+    expect(copia.moeda).toBe("EUR");
+    expect(moedasNoBanco()).toEqual(["EUR", "EUR"]);
+    const emDolar = await criarCompra("Cris", 3);
+    expect((await duplicarCompra(emDolar.id, "Cris", 4))!.moeda).toBe("USD");
+  });
+
+  it("cancelar não mexe na moeda", async () => {
+    const c = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "EUR" });
+    expect((await cancelarCompra(c.id, "Cris"))!.moeda).toBe("EUR");
   });
 });
 

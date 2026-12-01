@@ -28,6 +28,7 @@ const compraRow = (extra: Partial<CompraRow> = {}): CompraRow => ({
   frete_real: null,
   empresa: "MAINZFARMA",
   numero_ordens: 3,
+  moeda: "USD",
   paciente: "PACIENTE TESTE",
   processo_numero: "0000000-00.0000.0.00.0000/SP",
   medico: "Dr. Teste",
@@ -212,7 +213,7 @@ describe("a compra", () => {
     const chaves = Object.keys(montarCompra(compraRow(), [])).sort();
     expect(chaves).toEqual(
       [
-        "id", "anoMes", "sequencia", "cancelada", "fornecedor", "envio", "cia", "empresa", "numeroOrdens", "frete", "freteReal", "paciente",
+        "id", "anoMes", "sequencia", "cancelada", "fornecedor", "envio", "cia", "empresa", "numeroOrdens", "moeda", "frete", "freteReal", "paciente",
         "processoNumero", "compraParticular", "recorrente", "medico", "localAplicacao", "entrega", "contatos", "despachante",
         "pagamentoAlvara", "pagamentoMomento", "termoPosterior", "termoObservacao", "isencao", "documentos", "pendencias", "observacoes",
         "consultor", "responsavel", "criadoPor", "atualizadoPor", "createdAt", "updatedAt", "itens",
@@ -235,6 +236,20 @@ describe("a compra", () => {
     expect(montarCompra(compraRow({ empresa: null }), []).empresa).toBe("FARMAURORA");
     for (const lixo of [0, -2, 1.5, null, "x"]) expect(montarCompra(compraRow({ numero_ordens: lixo as never }), []).numeroOrdens, String(lixo)).toBe(1);
     expect(montarCompra(compraRow({ numero_ordens: "4" }), []).numeroOrdens).toBe(4);
+  });
+
+  it("moeda: 'USD' e 'EUR' passam como vieram, e os valores são os mesmos nas duas (nada é convertido)", () => {
+    const dolar = montarCompra(compraRow({ moeda: "USD", frete: "150.00", frete_real: "140.50" }), [itemRow()]);
+    const euro = montarCompra(compraRow({ moeda: "EUR", frete: "150.00", frete_real: "140.50" }), [itemRow()]);
+    expect([dolar.moeda, euro.moeda]).toEqual(["USD", "EUR"]);
+    expect(euro).toEqual({ ...dolar, moeda: "EUR" });
+  });
+
+  it("moeda ausente (linha sem a coluna), null ou desconhecida vira 'USD'", () => {
+    for (const lixo of [null, undefined, "", "eur", "GBP", " EUR", 1]) expect(montarCompra(compraRow({ moeda: lixo as never }), []).moeda, String(lixo)).toBe("USD");
+    const semColuna = compraRow();
+    delete (semColuna as Partial<CompraRow>).moeda;
+    expect(montarCompra(semColuna, []).moeda).toBe("USD");
   });
 
   it("pagamento_momento fora de 'vamos_pagar' e 'apos_awb' vira null; alvará e documentos null ficam null", () => {

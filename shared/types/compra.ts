@@ -6,6 +6,7 @@
 // colidir com `Medicamento` (processo.ts) nem com `MedicamentoCadastro` (Cadastro.ts).
 
 import type { MomentoPagamentoResumo } from "./compraResumo";
+import type { Moeda } from "./Pagamento";
 import type { BrandMedicamento, EmpresaProcesso } from "./processo";
 
 /** Um medicamento da compra. */
@@ -56,6 +57,8 @@ export interface Compra {
   empresa: EmpresaProcesso;
   /** Quantas ordens a compra tem (só um número: de 1 a COMPRA_MAX_ORDENS). */
   numeroOrdens: number;
+  /** A moeda de TODOS os valores da compra (os dos itens, o frete e o frete real): "USD" ou "EUR". */
+  moeda: Moeda;
   frete: number | null;
   freteReal: number | null;
   paciente: string;
@@ -204,6 +207,8 @@ export interface CompraSalvarDTO {
   cia?: string;
   empresa?: EmpresaProcesso;
   numeroOrdens?: number;
+  /** Ausente = não muda (uma aba aberta de antes deste campo não o manda). */
+  moeda?: Moeda;
   frete?: number | null;
   freteReal?: number | null;
   paciente?: string;
@@ -261,6 +266,7 @@ export interface CamposCompraEditaveis {
   cia: string;
   empresa: EmpresaProcesso;
   numeroOrdens: number;
+  moeda: Moeda;
   frete: number | null;
   freteReal: number | null;
   paciente: string;
@@ -403,4 +409,6 @@ export interface RespostaMedicamentoJaCadastrado {
 export interface NovaCompraDTO {
   sequencia: number;
   anoMes?: string;
+  /** SÓ no POST /api/compras (sem ela, "USD"). O /duplicar a recusa: a cópia leva a moeda da original. */
+  moeda?: Moeda;
 }

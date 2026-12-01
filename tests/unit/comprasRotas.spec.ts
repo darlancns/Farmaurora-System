@@ -275,7 +275,7 @@ async function duplicarDireto(id: string, sequencia: number = proximoNumero++, u
 
 /** As chaves do contrato da compra (GET, POST, PATCH, duplicar e cancelar devolvem exatamente isto). */
 const CHAVES_DA_COMPRA = [
-  "id", "anoMes", "sequencia", "cancelada", "fornecedor", "envio", "cia", "empresa", "numeroOrdens", "frete", "freteReal", "paciente",
+  "id", "anoMes", "sequencia", "cancelada", "fornecedor", "envio", "cia", "empresa", "numeroOrdens", "moeda", "frete", "freteReal", "paciente",
   "processoNumero", "compraParticular", "recorrente", "medico", "localAplicacao", "entrega", "contatos", "despachante", "pagamentoAlvara",
   "pagamentoMomento", "termoPosterior", "termoObservacao", "isencao", "documentos", "pendencias", "observacoes", "consultor", "responsavel",
   "criadoPor", "atualizadoPor", "createdAt", "updatedAt", "itens",
@@ -701,6 +701,60 @@ describe("recorrente pelas rotas", () => {
       h.body = { atualizadoEm: salvo.updatedAt, recorrente: ruim };
       expect((await erroDe(chamar(salvarPatch, adm))).status, String(ruim)).toBe(400);
     }
+  });
+});
+
+describe("moeda pelas rotas", () => {
+  const ERRO_DA_MOEDA = 'Moeda inválida: use "USD" ou "EUR".';
+
+  async function criarEmEuro(sequencia: number): Promise<Compra> {
+    h.body = { sequencia, moeda: "EUR" };
+    const c = await chamar<Compra>(criarPost, adm);
+    h.status = 0;
+    return c;
+  }
+
+  it("POST: sem moeda nasce 'USD'; com 'EUR' nasce 'EUR' (na resposta e no banco)", async () => {
+    expect((await criarCompraDireta(1)).moeda).toBe("USD");
+    expect((await criarEmEuro(2)).moeda).toBe("EUR");
+    expect(fake.tabelas.compras!.map((r) => r.moeda)).toEqual(["USD", "EUR"]);
+  });
+
+  it.each([null, "", "usd", "GBP", 1])("POST com moeda %j: 400 e nada é criado", async (moeda) => {
+    h.body = { sequencia: 1, moeda };
+    expect(await erroDe(chamar(criarPost, adm))).toMatchObject({ status: 400, msg: ERRO_DA_MOEDA });
+    expect(fake.tabelas.compras).toHaveLength(0);
+  });
+
+  it("PATCH troca a moeda; sem ela no corpo, continua a que estava; GET devolve a gravada", async () => {
+    const c = await criarCompraDireta(1);
+    h.params = { id: c.id };
+    h.body = { atualizadoEm: c.updatedAt, moeda: "EUR", frete: 8.83 };
+    const euro = await chamar<Compra>(salvarPatch, adm);
+    expect([euro.moeda, euro.frete]).toEqual(["EUR", 8.83]);
+    h.body = { atualizadoEm: euro.updatedAt, paciente: "PACIENTE TESTE" };
+    const depois = await chamar<Compra>(salvarPatch, adm);
+    expect([depois.moeda, depois.frete]).toEqual(["EUR", 8.83]);
+    expect((await chamar<Compra>(detalheGet, usuario("socio"))).moeda).toBe("EUR");
+  });
+
+  it.each([null, "", "usd", "GBP", 1])("PATCH com moeda %j: 400 e a moeda gravada não muda", async (moeda) => {
+    const c = await criarEmEuro(1);
+    h.params = { id: c.id };
+    h.body = { atualizadoEm: c.updatedAt, moeda, paciente: "NAO GRAVA" };
+    expect(await erroDe(chamar(salvarPatch, adm))).toMatchObject({ status: 400, msg: ERRO_DA_MOEDA });
+    expect(fake.tabelas.compras![0]).toMatchObject({ moeda: "EUR", paciente: "" });
+  });
+
+  it("duplicar copia o euro, e CONTINUA recusando `moeda` no corpo (400, nada é copiado), mesmo igual à da original", async () => {
+    const c = await criarEmEuro(5);
+    expect((await duplicarDireto(c.id, 6)).moeda).toBe("EUR");
+    for (const moeda of ["USD", "EUR"]) {
+      h.params = { id: c.id };
+      h.body = { sequencia: 7, moeda };
+      expect(await erroDe(chamar(duplicarPost, adm)), moeda).toMatchObject({ status: 400, msg: "Campo desconhecido: moeda." });
+    }
+    expect(fake.tabelas.compras!.map((r) => r.moeda)).toEqual(["EUR", "EUR"]);
   });
 });
 

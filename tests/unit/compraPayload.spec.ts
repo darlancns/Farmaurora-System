@@ -16,6 +16,7 @@ const compra = (extra: Partial<Compra> = {}): Compra => ({
   cia: "Emirates",
   empresa: "FARMAURORA",
   numeroOrdens: 2,
+  moeda: "USD",
   frete: 150,
   freteReal: null,
   paciente: "TESTE PACIENTE",
@@ -67,6 +68,25 @@ describe("corpoParaSalvar", () => {
       expect(r.valor.itens).toHaveLength(2);
       expect(r.valor.campos).toMatchObject({ numeroOrdens: 2, empresa: "FARMAURORA", consultor: "Consultor Teste" });
     }
+  });
+
+  // `moeda` é opcional no DTO: se a linha dela sair de corpoParaSalvar, o compilador não acusa e a troca na tela nunca seria salva.
+  it.each(["USD", "EUR"] as const)("a MOEDA vai no corpo e volta pela validação do servidor (%s), sem converter nenhum valor", (moeda) => {
+    const corpo = corpoParaSalvar(compra({ moeda }), "2026-11-19T12:00:00.000Z");
+    expect(corpo.moeda).toBe(moeda);
+    expect(corpo.frete).toBe(150);
+    expect(corpo.itens!.map((i) => [i.valorUnitario, i.valorReal])).toEqual([[10.5, null], [null, 2]]);
+    const r = validarCompraSalvar(JSON.parse(JSON.stringify(corpo)));
+    expect(r.ok, r.ok ? "" : r.erro).toBe(true);
+    if (r.ok) expect(r.valor.campos.moeda).toBe(moeda);
+  });
+
+  it("compra lida SEM o campo moeda: o corpo não o leva (o servidor não altera a moeda gravada)", () => {
+    const semMoeda = compra();
+    delete (semMoeda as Partial<Compra>).moeda;
+    const r = validarCompraSalvar(JSON.parse(JSON.stringify(corpoParaSalvar(semMoeda, semMoeda.updatedAt))));
+    expect(r.ok, r.ok ? "" : r.erro).toBe(true);
+    if (r.ok) expect(r.valor.campos).not.toHaveProperty("moeda");
   });
 
   it("não altera a compra recebida (nem a ordem dos itens dela)", () => {

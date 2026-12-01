@@ -14,6 +14,8 @@ export function corpoParaSalvar(compra: Compra, atualizadoEm: string): CompraSal
     cia: compra.cia,
     empresa: compra.empresa,
     numeroOrdens: compra.numeroOrdens,
+    // Opcional no DTO: se esta linha sair, o compilador não acusa e a troca de moeda nunca é salva (testado em compraPayload.spec).
+    moeda: compra.moeda,
     frete: compra.frete,
     freteReal: compra.freteReal,
     paciente: compra.paciente,

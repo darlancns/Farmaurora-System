@@ -33,6 +33,7 @@ export function compraVaziaDeTeste(extra: Partial<Compra> = {}): Compra {
     cia: "",
     empresa: "FARMAURORA",
     numeroOrdens: 1,
+    moeda: "USD",
     frete: null,
     freteReal: null,
     paciente: "",
