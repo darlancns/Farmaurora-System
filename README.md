@@ -126,7 +126,7 @@ Detalhes:
 | Pagamentos (lotes de banco, lançamentos, grupos) | Supabase Postgres — `pagamento_lotes_banco`, `pagamento_lancamentos_banco`, `pagamento_grupos` |
 | Chave PIX por despachante / transportadora | Lida dos Cadastros (`chave_pix` em `cadastro_despachantes` e `cadastro_transportadoras`), só leitura em Pagamentos; quem edita é o administrador, em Configurações → Cadastros. A tabela antiga `pagamento_pix_chaves` não é mais lida (a remover na etapa 3) |
 | Cadastros (Configurações → Cadastros) | Supabase Postgres — `cadastro_fornecedores`, `cadastro_despachantes`, `cadastro_transportadoras`, `cadastro_cias_aereas`, `cadastro_consultores`, `cadastro_temperaturas` e `cadastro_medicamentos`; todos leem a API, só o administrador escreve; remover é desativar (não há exclusão). O medicamento tem nome em MAIÚSCULAS (renomeável pelo administrador, sem propagação) e a temperatura é cópia do nome de uma temperatura **ativa**; o nome da temperatura não muda. A tela desenha as linhas só com a seção aberta, 50 por vez ("Mostrar mais") |
-| Compras (`/compras`) | Supabase Postgres — `compras` (UMA compra por fornecedor, com `numero_ordens` de 1 a 10), `compra_itens` (os medicamentos) e `pre_cadastro_medicamentos` (pedidos de cadastro de medicamento novo); ver "Compras" abaixo |
+| Compras (`/compras`) | Supabase Postgres — `compras` (UMA compra por fornecedor, com `numero_ordens` de 1 a 10 e a `moeda`: cada compra é em USD ou EUR), `compra_itens` (os medicamentos) e `pre_cadastro_medicamentos` (pedidos de cadastro de medicamento novo); ver "Compras" abaixo |
 | Anexos de paciente (invoice, câmbio, despachante, transporte, serviço) | **Supabase Storage** — bucket privado `attachments`, `<patientId>/<slot>.png` (ver "Anexos de prestação") |
 
 ### Compras

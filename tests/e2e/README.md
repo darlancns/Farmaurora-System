@@ -4,6 +4,8 @@
 
 `compras-busca.spec.ts` (a caixa "Buscar em tudo") também está **escrito e NÃO EXECUTADO**: caixa no topo e restauração do mês, abrir resultado de outro mês, texto fora da URL, do storage e dos pedidos, "Buscando…" e "Tentar de novo", cancelada nos resultados, celular 375x667 e sócio só leitura. Cria compras "TESTE E2E" (inclusive uma no mês anterior).
 
+**Moeda:** cada compra de Compras é em USD ou EUR (uma moeda por compra); os testes "moeda:" de `compras-pagina.spec.ts` precisam da migration `20261130214500_compras_moeda.sql` no banco local.
+
 **Estado: escritos para o formulário ÚNICO (uma compra por fornecedor) e NÃO EXECUTADOS.** Foram conferidos só com `npx playwright test --list` (os testes aparecem e o TypeScript carrega). Nenhum rodou contra um navegador nem contra um banco, e nenhum seletor foi validado numa tela de verdade. Ao rodar pela primeira vez, espere ajustes de seletor e de tempo.
 
 **Ponto de sincronia do salvamento:** a tela NÃO mostra texto de "salvo". Os testes esperam `#compra-formulario[data-salvamento="salvo"]` (o atributo vai por `ocioso`, `pendente`, `salvando`, `salvo`, `erro` e `conflito`). O erro de salvamento aparece numa linha abaixo do cabeçalho (`#compra-salvamento-regiao`) e o conflito tem a faixa `#compra-faixa-conflito`.

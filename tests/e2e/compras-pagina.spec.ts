@@ -404,6 +404,82 @@ test.describe("Compras (tela) — formulário único", () => {
     expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));
   });
 
+  const SELETORES_DE_MOEDA = ["compra-moeda-valor-unitario", "compra-moeda-valor-real", "compra-moeda-frete", "compra-moeda-frete-real"];
+  const moedaMarcada = async (page: Page, moeda: "USD" | "EUR") => {
+    for (const id of SELETORES_DE_MOEDA) await expect(page.locator(`#${id}-${moeda}`)).toHaveAttribute("aria-checked", "true");
+  };
+
+  test("moeda: a compra nasce em USD; trocar para EUR muda os 4 seletores, os prefixos e o resumo sem mudar os números, e continua depois de recarregar", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await criarCompraComPaciente(page, unico());
+    await moedaMarcada(page, "USD");
+    const campos = [page.locator("[id^='compra-item-'][id$='-valor-unitario']"), page.locator("[id^='compra-item-'][id$='-valor-real']"), page.locator("#compra-frete"), page.locator("#compra-frete-real")];
+    const digitados = ["8,83", "8,50", "1.234.567,89", "0,00"];
+    for (const [i, campo] of campos.entries()) {
+      await campo.fill(digitados[i]!);
+      await campo.blur();
+    }
+    const prefixos = page.locator("#compra-campos [data-prefixo-moeda]");
+    await expect(prefixos).toHaveText(["US$", "US$", "US$", "US$"]);
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("US$ 1.234.567,89");
+
+    await page.locator("#compra-moeda-frete-EUR").click();
+    await moedaMarcada(page, "EUR");
+    await expect(prefixos).toHaveText(["€", "€", "€", "€"]);
+    for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
+    await expect(page.locator("[data-resumo-linha='valor_unitario']")).toContainText("€ 8,83 Euros");
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("€ 1.234.567,89 Euros");
+    await page.locator("#btn-copiar-resumo").click();
+    const copiado = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copiado).toContain("Valor Real: € 8,50 Euros");
+    expect(copiado).not.toContain("US$");
+
+    await expect(page.locator("#compra-formulario")).toHaveAttribute("data-salvamento", "salvo");
+    await page.reload({ waitUntil: "networkidle" });
+    await moedaMarcada(page, "EUR");
+    for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
+
+    await page.locator("#compra-moeda-valor-unitario-USD").click();
+    await moedaMarcada(page, "USD");
+    await expect(prefixos).toHaveText(["US$", "US$", "US$", "US$"]);
+    for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("US$ 1.234.567,89");
+    await expect(page.locator("[data-resumo-linha='frete']")).not.toContainText("Euros");
+  });
+
+  test("moeda: a busca por 'euro' acha a compra em EUR e deixa de achar quando ela volta para USD; o resultado não mostra a moeda", async ({ page }) => {
+    const paciente = unico();
+    await criarCompraComPaciente(page, paciente);
+    await page.locator("#compra-moeda-frete-EUR").click();
+    await expect(page.locator("#compra-formulario")).toHaveAttribute("data-salvamento", "salvo");
+    const resultado = page.locator("#compras-busca-resultados [data-compra-cartao]").filter({ hasText: paciente });
+    await page.locator("#compras-busca").fill(`${paciente} euro`);
+    await expect(resultado).toHaveCount(1);
+    await expect(resultado).not.toContainText(/EUR|Euro(s)?$|€/);
+    await page.locator("#compra-moeda-frete-USD").click();
+    await expect(page.locator("#compras-busca-vazia")).toHaveText("Nenhuma compra encontrada.");
+  });
+
+  test("moeda: o seletor fica ACIMA do campo quando a coluna é estreita (375 e 1440) e À ESQUERDA quando é larga (1920), sem cortar o valor", async ({ page }) => {
+    await criarCompraComPaciente(page, unico());
+    const campo = page.locator("#compra-frete");
+    await campo.fill("1234567,89");
+    await campo.blur();
+    for (const [largura, aoLado] of [[375, false], [1440, false], [1920, true]] as const) {
+      await page.setViewportSize({ width: largura, height: 900 });
+      if (largura < 1024) await page.locator("#compras-aba-formulario").click();
+      const seletor = (await page.locator("#compra-moeda-frete").boundingBox())!;
+      const caixaDoCampo = (await campo.boundingBox())!;
+      if (aoLado) {
+        expect(seletor.x + seletor.width, `${largura}px: à esquerda`).toBeLessThanOrEqual(caixaDoCampo.x);
+        expect(Math.abs(seletor.y - caixaDoCampo.y), `${largura}px: alinhado`).toBeLessThanOrEqual(4);
+      } else {
+        expect(seletor.y + seletor.height, `${largura}px: acima`).toBeLessThanOrEqual(caixaDoCampo.y);
+      }
+      expect(await campo.evaluate((el) => el.scrollWidth - el.clientWidth), `${largura}px: valor inteiro`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test("a compra nasce com UM medicamento; o '+' ao lado do input (aria-label 'Adicionar medicamento') cria o Med. 2 e as linhas por medicamento ganham 'Med. 1' e 'Med. 2'; remover mantém o que foi digitado", async ({ page }) => {
     await criarCompraComPaciente(page, unico());
     await expect(page.locator("[data-linha='laboratorio'] [role='group'][aria-label^='Med.']")).toHaveCount(0);
