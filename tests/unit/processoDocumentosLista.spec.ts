@@ -132,6 +132,88 @@ describe("respostas atrasadas: nada de lista de um processo aparecendo em outro"
     expect(ctl.estado.value).toBe("pronto");
   });
 
+  it("a lista JÁ CARREGADA do processo anterior some na hora da troca (nem um instante de documentos de outro processo), enquanto o novo carrega", async () => {
+    api.semear(P1, [documentoFalso({ nomeOriginal: "do-um.pdf" })]);
+    api.semear(P2, [documentoFalso({ nomeOriginal: "do-dois.pdf" })]);
+    api.interceptar((req) => (req.caminho === `/api/processos/${P2}/documentos` ? new Promise<Response>(() => undefined) : undefined));
+    montar(P1);
+    await esperar(() => expect(ctl.documentos.value.map((d) => d.nomeOriginal)).toEqual(["do-um.pdf"]));
+    processoId.value = P2;
+    await nextTick();
+    expect(ctl.documentos.value).toEqual([]);
+    expect(ctl.estado.value).toBe("carregando");
+  });
+
+  // O AbortSignal e a checagem de sequência/processo são DUAS proteções. Estes testes derrubam a primeira (um fetch que ignora o sinal: a resposta
+  // chega de qualquer jeito, como quando ela já tinha vindo no mesmo instante em que a pessoa trocou de processo) para provar a segunda sozinha.
+  function fetchQueIgnoraOAborto(): void {
+    const base = globalThis.fetch;
+    globalThis.fetch = ((entrada: RequestInfo | URL, init?: RequestInit) => base(entrada, { ...init, signal: undefined })) as typeof fetch;
+  }
+
+  it("mesmo se o aborto não chegar: a resposta do processo ANTERIOR que chega depois da troca NÃO entra na lista do novo", async () => {
+    fetchQueIgnoraOAborto();
+    api.semear(P1, [documentoFalso({ nomeOriginal: "do-um.pdf" })]);
+    api.semear(P2, [documentoFalso({ nomeOriginal: "do-dois.pdf" })]);
+    let soltarP1!: () => void;
+    const segurarP1 = new Promise<void>((r) => (soltarP1 = r));
+    api.interceptar(async (req) => {
+      if (req.caminho === `/api/processos/${P1}/documentos`) await segurarP1;
+      return undefined;
+    });
+    montar(P1);
+    await esperar(() => expect(listagens(P1)).toHaveLength(1));
+    processoId.value = P2;
+    await esperar(() => expect(ctl.documentos.value.map((d) => d.nomeOriginal)).toEqual(["do-dois.pdf"]));
+    soltarP1();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(ctl.documentos.value.map((d) => d.nomeOriginal)).toEqual(["do-dois.pdf"]);
+    expect(ctl.estado.value).toBe("pronto");
+  });
+
+  it("mesmo se o aborto não chegar: a carga mais VELHA do mesmo processo, que termina por último, não sobrescreve a mais nova", async () => {
+    fetchQueIgnoraOAborto();
+    api.semear(P1, [documentoFalso({ nomeOriginal: "velha.pdf" })]);
+    let soltarVelha!: () => void;
+    const segurar = new Promise<void>((r) => (soltarVelha = r));
+    let chamada = 0;
+    api.interceptar(async (req) => {
+      if (req.metodo === "GET" && req.caminho === `/api/processos/${P1}/documentos` && ++chamada === 1) await segurar;
+      return undefined;
+    });
+    montar(P1);
+    await esperar(() => expect(chamada).toBe(1));
+    api.semear(P1, [documentoFalso({ nomeOriginal: "nova.pdf" })]);
+    await ctl.carregar();
+    expect(ctl.documentos.value.map((d) => d.nomeOriginal)).toEqual(["nova.pdf"]);
+    api.semear(P1, [documentoFalso({ nomeOriginal: "velha.pdf" })]);
+    soltarVelha();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(ctl.documentos.value.map((d) => d.nomeOriginal)).toEqual(["nova.pdf"]);
+  });
+
+  it("mesmo se o aborto não chegar: uma FALHA atrasada de outro processo não vira erro no novo", async () => {
+    fetchQueIgnoraOAborto();
+    api.semear(P2, [documentoFalso({ nomeOriginal: "do-dois.pdf" })]);
+    let soltarP1!: () => void;
+    const segurarP1 = new Promise<void>((r) => (soltarP1 = r));
+    api.interceptar(async (req) => {
+      if (req.caminho === `/api/processos/${P1}/documentos`) {
+        await segurarP1;
+        return new Response("{}", { status: 500 });
+      }
+      return undefined;
+    });
+    montar(P1);
+    await esperar(() => expect(listagens(P1)).toHaveLength(1));
+    processoId.value = P2;
+    await esperar(() => expect(ctl.estado.value).toBe("pronto"));
+    soltarP1();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(ctl.estado.value).toBe("pronto");
+    expect(ctl.documentos.value).toHaveLength(1);
+  });
+
   it("a requisição do processo anterior é ABORTADA (o AbortSignal vai no fetch)", async () => {
     let sinalDoP1: AbortSignal | undefined;
     const original = globalThis.fetch;
