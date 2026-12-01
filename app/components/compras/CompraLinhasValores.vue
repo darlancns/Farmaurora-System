@@ -8,8 +8,8 @@ import CompraPorMedicamento from "./CompraPorMedicamento.vue";
 import CompraTemperaturaItem from "./CompraTemperaturaItem.vue";
 import { ROTULOS_DO_FORMULARIO } from "../../utils/comprasRotulos";
 
-// As linhas 6 a 10 do formulário (a ordem do resumo): Valor unitário, Valor real (POR MEDICAMENTO, em US$), Frete e Valor real do frete
-// (da compra, em US$) e a Temperatura (POR MEDICAMENTO: chips do Cadastro + "Outro…").
+// As linhas 6 a 10 do formulário (a ordem do resumo): Valor unitário, Valor real (POR MEDICAMENTO), Frete e Valor real do frete
+// (da compra), os quatro na moeda da COMPRA, e a Temperatura (POR MEDICAMENTO: chips do Cadastro + "Outro…").
 const props = defineProps<{ compra: Compra; desabilitado: boolean; opcoes: OpcoesFormulario }>();
 const emit = defineEmits<{ alterar: [mudancas: MudancasCompra] }>();
 
