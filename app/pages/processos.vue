@@ -169,26 +169,19 @@ watch(mostrarFiltroMandado, (mostra) => {
 const andamentoList = computed(() => separarAbas(filteredProcessos.value).andamento);
 const entregueList = computed(() => separarAbas(filteredProcessos.value).entregues);
 
-// Abertura automática ao buscar: grupos com resultado e, com até 5 resultados na aba, o detalhe de cada
-// um. Uma instância por aba, na página (trocar de aba não perde o estado); ao apagar a busca volta ao
-// que estava antes de digitar. Ver utils/processoBusca.ts.
+// Abertura automática ao buscar: só os grupos com resultado (nenhum processo abre sozinho). O estado vive na página
+// (trocar de aba não perde nada); ao apagar a busca volta ao que estava antes de digitar. Ver utils/processoBusca.ts.
 const aberturaAndamento = useAberturaPorBusca({
   termo: () => searchQuery.value,
   encontrados: () => andamentoList.value,
   agrupado: () => !flatList.value,
 });
-const aberturaEntregues = useAberturaPorBusca({
-  termo: () => searchQuery.value,
-  encontrados: () => entregueList.value,
-  agrupado: () => false,
-});
 
 // ── Ir até um processo (?processo=<id>, ex.: clique num alerta do sino) ─────────────────────────
-// A rota é /processos?processo=<id>. A página não tinha âncora nem modal de detalhe (o detalhe é um
-// acordeão local de cada linha), então: troca a aba se preciso, limpa filtros que escondem o
-// processo, expande o grupo do consultor (ProcessoGroupList reage ao foco), rola até a linha e a
-// destaca por DESTAQUE_PROCESSO_MS. O ?processo= é removido da URL ao tratar — assim um novo clique
-// com a rota já em /processos (mesmo id) muda a query de novo e dispara o watch.
+// A rota é /processos?processo=<id>. Na Lista: troca a aba se preciso, limpa filtros que escondem o
+// processo, expande o grupo do consultor (ProcessoGroupList reage ao foco), rola até a linha, a
+// destaca por DESTAQUE_PROCESSO_MS e abre a barra lateral dele. O ?processo= é removido da URL ao tratar —
+// assim um novo clique com a rota já em /processos (mesmo id) muda a query de novo e dispara o watch.
 const focoId = ref("");
 let timerDestaque: ReturnType<typeof setTimeout> | null = null;
 
@@ -262,12 +255,8 @@ async function irParaProcesso(id: string): Promise<void> {
 
   const linha = document.getElementById(`processo-row-${id}`) ?? document.getElementById(`processo-delivered-${id}`);
   linha?.scrollIntoView({ block: "center", behavior: "smooth" });
-
-  if (timerDestaque) clearTimeout(timerDestaque);
-  timerDestaque = setTimeout(() => {
-    focoId.value = "";
-    timerDestaque = null;
-  }, DESTAQUE_PROCESSO_MS);
+  destacarPorUmTempo(id);
+  painelId.value = id;
 }
 
 // Consultores do Cadastro (formulário e ordem dos grupos). O cargo consultor vê lista plana e não edita: não precisa deles.
@@ -353,16 +342,18 @@ function openEditForm(processo: Processo): void {
   showFormModal.value = true;
 }
 
-// ── Painel lateral do Kanban ──────────────────────────────────────────────────────────────────────────
+// ── Barra lateral do processo (Kanban e Lista) ────────────────────────────────────────────────────────
 // Guarda só o id; o processo vem do store (reativo): salvar no formulário ou nas atualizações já aparece no
-// painel. Se o processo some (excluído, ou a recarga não o trouxe), o painel fecha sozinho.
+// painel. Se o processo some (excluído, ou a recarga não o trouxe), o painel fecha sozinho. Abre para todos os
+// cargos que leem processos; quem não pode editar a recebe em somente leitura (a mesma regra das listas).
 const painelId = ref("");
 const painelProcesso = computed<Processo | null>(
   () => (painelId.value && processos.value.find((p) => p.id === painelId.value)) || null,
 );
+// A linha da Lista deste processo fica marcada enquanto a barra está aberta.
+const selecionadoId = computed(() => painelProcesso.value?.id ?? "");
 
 function abrirPainel(processo: Processo): void {
-  if (!canWriteProcessos.value) return;
   painelId.value = processo.id;
 }
 
@@ -371,7 +362,8 @@ function fecharPainel(): void {
 }
 
 // ── Mudar de coluna (arrastar e "Mover para…") ────────────────────────────────────────────────────────
-// Fluxo único (useMoverProcesso): confirmação → POST /mover com a versão → card travado até a resposta.
+// Fluxo único (useMoverProcesso): confirmação → POST /mover com a versão → card travado até a resposta. Vale no
+// Kanban e na barra aberta pela Lista.
 const {
   pedido: pedidoMover,
   movendo,
@@ -380,7 +372,7 @@ const {
   cancelar: cancelarMover,
   confirmar: confirmarMover,
 } = useMoverProcesso({
-  podeEditar: () => canWriteProcessos.value && mostrarKanban.value,
+  podeEditar: () => canWriteProcessos.value,
   obter: (id) => processos.value.find((p) => p.id === id),
   mover: moverProcesso,
   recarregar: recarregarProcesso,
@@ -642,10 +634,11 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       :readonly="!canWriteProcessos"
       :flat="flatList"
       :foco-id="focoId"
+      :selecionado-id="selecionadoId"
       :contagem-pasta="contagemPasta"
       :abertura="aberturaAndamento"
       :consultores="consultores"
-      @edit="openEditForm"
+      @abrir="abrirPainel"
       @delete="handleDelete"
     />
     <ProcessoDeliveredList
@@ -653,18 +646,20 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       :processos="entregueList"
       :readonly="!canWriteProcessos"
       :foco-id="focoId"
+      :selecionado-id="selecionadoId"
       :contagem-pasta="contagemPasta"
-      :abertura="aberturaEntregues"
+      @abrir="abrirPainel"
       @edit="openEditForm"
       @delete="handleDelete"
       @patch="handlePatch"
     />
 
-    <!-- Painel lateral: só no Kanban e só para quem pode editar (z-880, abaixo do formulário e dos ConfirmDialog). -->
+    <!-- Barra lateral do processo: Kanban e Lista (z-880, abaixo do formulário e dos ConfirmDialog). -->
     <ProcessoPainel
-      v-if="painelProcesso && mostrarKanban && canWriteProcessos"
+      v-if="painelProcesso"
       :key="painelProcesso.id"
       :processo="painelProcesso"
+      :readonly="!canWriteProcessos"
       :contagem-pasta="contagemPasta"
       :movendo="movendo.has(painelProcesso.id)"
       @close="fecharPainel"

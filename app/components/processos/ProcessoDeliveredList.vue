@@ -2,7 +2,6 @@
 import { computed, ref } from "vue";
 import type { NewProcessoDTO, Processo, StatusPagamentoProcesso } from "#shared/types/processo";
 import { STATUS_PAGAMENTO_PROCESSO } from "#shared/constants/processos";
-import { useAberturaPorBusca, type AberturaPorBusca } from "../../composables/useAberturaPorBusca";
 import AppSelect from "../AppSelect.vue";
 import type { AppSelectOption } from "../../types/appSelect";
 import { ordenarPorPrevisaoEntrega } from "../../utils/ordenarPorPrevisao";
@@ -11,7 +10,6 @@ import { resumoMedicamentos } from "../../utils/processoFormatters";
 import { dataEntregaOuPrevisao } from "../../utils/processoDataEntregaLista";
 import { rotuloCompraNacional } from "../../utils/processoCompra";
 import ConfirmDialog from "../ConfirmDialog.vue";
-import ProcessoDetail from "./ProcessoDetail.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -19,17 +17,18 @@ const props = withDefaults(
     readonly?: boolean;
     // Realce temporário (chegou aqui por ?processo=<id>).
     focoId?: string;
-    // Estado de abertura dos detalhes, controlado pela página (abre sozinho ao buscar). Sem ele a lista
-    // cuida do próprio estado, como sempre.
-    abertura?: AberturaPorBusca;
+    // Processo com a barra lateral aberta: a linha dele fica marcada.
+    selecionadoId?: string;
     // Pasta → quantos processos a têm (TODOS os carregados, não só os entregues nem os filtrados pela busca);
     // decide se a linha mostra "Remessa N" (ver utils/remessaNaLinha.ts).
     contagemPasta?: ContagemPorPasta;
   }>(),
-  { readonly: false, focoId: "", abertura: undefined, contagemPasta: () => new Map() },
+  { readonly: false, focoId: "", selecionadoId: "", contagemPasta: () => new Map() },
 );
 
 const emit = defineEmits<{
+  // Clique (ou Enter/Espaço) no nome: quem abre a barra lateral é a página.
+  abrir: [processo: Processo];
   edit: [processo: Processo];
   delete: [id: string];
   patch: [id: string, patch: Partial<NewProcessoDTO>];
@@ -47,15 +46,11 @@ function onStatusPagamentoChange(processo: Processo, statusPagamento: StatusPaga
   emit("patch", processo.id, { statusPagamento });
 }
 
-// Linhas expandidas (mostram o ProcessoDetail, o mesmo da aba Em andamento — inclui as atualizações
-// com adicionar/editar/excluir). A expansão é por um botão próprio (chevron) e não pela linha toda,
-// porque a linha já tem controles (select de pagamento, editar, excluir).
-const semBusca = useAberturaPorBusca({ termo: () => "", encontrados: () => [], agrupado: () => false });
-const controle = computed<AberturaPorBusca>(() => props.abertura ?? semBusca);
-const expandidos = computed(() => controle.value.detalhes);
-
-function toggleExpand(id: string): void {
-  controle.value.alternarDetalhe(id);
+// Só o NOME (com a seta e a linha de resumo) abre a barra lateral: a linha já tem controles próprios (select de
+// pagamento, editar, excluir). Safari e iOS não focam um <button> clicado ou tocado: o foco vai para ele ANTES de abrir.
+function abrir(event: MouseEvent, processo: Processo): void {
+  (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  emit("abrir", processo);
 }
 
 const deleteConfirmProcesso = ref<Processo | null>(null);
@@ -78,36 +73,38 @@ function confirmDelete(): void {
       :key="processo.id"
       :id="`processo-delivered-${processo.id}`"
       class="@container border-b border-hairline transition-colors last:border-b-0"
-      :class="{ 'bg-accent-dark/10 outline-2 -outline-offset-2 outline-accent-dark': processo.id === focoId }"
+      :class="{
+        'bg-accent-dark/10 outline-2 -outline-offset-2 outline-accent-dark':
+          processo.id === focoId || processo.id === selecionadoId,
+      }"
+      :data-selecionada="processo.id === selecionadoId ? 'true' : undefined"
     >
       <div
         class="flex flex-col gap-1.5 px-3.5 py-2.5 @[760px]:flex-row @[760px]:items-center @[760px]:gap-3"
       >
-        <div class="flex min-w-0 items-center gap-1 @[760px]:flex-1">
-          <button
-            :id="`btn-toggle-entregue-${processo.id}`"
-            type="button"
-            :aria-expanded="expandidos.has(processo.id)"
-            :aria-controls="`processo-detail-${processo.id}`"
-            :aria-label="`${expandidos.has(processo.id) ? 'Recolher' : 'Expandir'} detalhes de ${processo.paciente}`"
-            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-ink-soft transition-colors hover:text-accent-dark md:h-7 md:w-7"
-            @click="toggleExpand(processo.id)"
+        <!-- O id "btn-toggle-entregue-*" é o de sempre (testes e filtros o usam para achar a linha); ele não expande
+             mais nada: abre a barra lateral. Dentro do botão, só spans (conteúdo de frase). -->
+        <button
+          :id="`btn-toggle-entregue-${processo.id}`"
+          :data-linha-processo="processo.id"
+          type="button"
+          aria-haspopup="dialog"
+          :aria-current="processo.id === selecionadoId ? 'true' : undefined"
+          :aria-label="`Abrir processo de ${processo.paciente}`"
+          :aria-describedby="`entregue-resumo-${processo.id}`"
+          class="group flex min-w-0 items-center gap-1 rounded-md text-left focus-visible:outline-2 focus-visible:outline-accent-dark @[760px]:flex-1"
+          @click="abrir($event, processo)"
+        >
+          <span
+            class="flex h-11 w-11 shrink-0 items-center justify-center text-ink-soft transition-colors group-hover:text-accent-dark md:h-7 md:w-7"
           >
-            <svg
-              viewBox="0 0 20 20"
-              class="h-3.5 w-3.5 transition-transform"
-              :class="{ 'rotate-90': expandidos.has(processo.id) }"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              aria-hidden="true"
-            >
+            <svg viewBox="0 0 20 20" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 5l5 5-5 5" />
             </svg>
-          </button>
-          <div class="min-w-0 flex-1">
+          </span>
+          <span class="block min-w-0 flex-1">
             <span class="block truncate text-[13.5px] font-medium text-ink">{{ processo.paciente }}</span>
-            <span class="block truncate text-[11.5px] text-ink-soft">
+            <span :id="`entregue-resumo-${processo.id}`" class="block truncate text-[11.5px] text-ink-soft">
               {{ processo.empresa }}
               <template v-if="remessaVisivelNaLinha(processo, contagemPasta)">
                 ·
@@ -123,8 +120,8 @@ function confirmDelete(): void {
                 <span :id="`entregue-numero-po-${processo.id}`" class="font-mono" :title="processo.numeroPo">{{ processo.numeroPo }}</span>
               </template>
             </span>
-          </div>
-        </div>
+          </span>
+        </button>
 
         <!-- Telas grandes (linha com 1400px ou mais — container query, como no ProcessoRow): o medicamento aparece como
              coluna própria e flexível, numa linha com reticências e o texto completo no title. Abaixo disso não aparece. -->
@@ -207,14 +204,6 @@ function confirmDelete(): void {
           </button>
         </div>
       </div>
-
-      <ProcessoDetail
-        v-if="expandidos.has(processo.id)"
-        :processo="processo"
-        :readonly="readonly"
-        @edit="emit('edit', $event)"
-        @request-delete="deleteConfirmProcesso = processo"
-      />
     </div>
 
     <ConfirmDialog

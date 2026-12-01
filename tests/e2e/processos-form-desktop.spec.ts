@@ -105,19 +105,15 @@ async function abrirModal(page: Page, modo: Modo): Promise<void> {
   if (modo === "novo") {
     await page.locator("#btn-novo-processo").click();
   } else {
-    // A busca (RUN) acha só este processo: o grupo e o detalhe já abrem sozinhos. Idempotente: só clica
-    // no que ainda estiver fechado (clicar de novo no que abriu sozinho o FECHARIA).
-    if (!(await page.locator(`#processo-row-${processoId}`).isVisible())) {
-      await page.locator("#processo-group-list button").filter({ hasText: "Alessandra" }).first().click();
+    // A busca (RUN) acha só este processo: o grupo abre sozinho (o processo, não). Na 2ª abertura (depois de fechar o
+    // formulário) a barra continua aberta.
+    if (!(await page.locator(`#processo-painel-${processoId}`).isVisible())) {
+      if (!(await page.locator(`#processo-row-${processoId}`).isVisible())) {
+        await page.locator("#processo-group-list button").filter({ hasText: "Alessandra" }).first().click();
+      }
+      await page.locator(`#btn-linha-processo-${processoId}`).click();
     }
-    if (!(await page.locator(`#processo-detail-${processoId}`).isVisible())) {
-      await page.locator(`#processo-row-${processoId} > button`).click();
-    }
-    await page
-      .locator(`#btn-edit-processo-${processoId}, #btn-edit-processo-footer-${processoId}`)
-      .locator("visible=true")
-      .first()
-      .click();
+    await page.locator("#btn-painel-editar").click();
   }
   await expect(page.locator("#processo-form")).toBeVisible();
 }

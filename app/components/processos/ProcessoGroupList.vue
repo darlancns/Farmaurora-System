@@ -18,7 +18,9 @@ const props = withDefaults(
     flat?: boolean;
     // Processo a revelar/destacar (vindo de ?processo=<id>): expande o grupo do consultor dele.
     focoId?: string;
-    // Estado de abertura (grupos e detalhes) controlado pela página — é ele que abre sozinho ao buscar.
+    // Processo com a barra lateral aberta: a linha dele fica marcada.
+    selecionadoId?: string;
+    // Grupos abertos, controlados pela página — é ela que os abre sozinha ao buscar.
     // Sem ele a lista cuida do próprio estado (tudo recolhido no começo), como sempre.
     abertura?: AberturaPorBusca;
     // Pasta → quantos processos a têm, sobre TODOS os carregados (Andamento + Entregues), nunca só os filtrados pela
@@ -28,11 +30,19 @@ const props = withDefaults(
     // Nenhum processo fica de fora: consultor que não está no Cadastro ganha grupo próprio.
     consultores?: ItemConsultor[];
   }>(),
-  { readonly: false, flat: false, focoId: "", abertura: undefined, contagemPasta: () => new Map(), consultores: () => [] },
+  {
+    readonly: false,
+    flat: false,
+    focoId: "",
+    selecionadoId: "",
+    abertura: undefined,
+    contagemPasta: () => new Map(),
+    consultores: () => [],
+  },
 );
 
 const emit = defineEmits<{
-  edit: [processo: Processo];
+  abrir: [processo: Processo];
   delete: [id: string];
 }>();
 
@@ -46,10 +56,7 @@ function grupoAberto(consultor: string): boolean {
 }
 
 function toggleGroup(group: ProcessoGroup): void {
-  controle.value.alternarGrupo(
-    group.consultor,
-    group.processos.map((processo) => processo.id),
-  );
+  controle.value.alternarGrupo(group.consultor);
 }
 
 watch(
@@ -85,10 +92,9 @@ const groups = computed<ProcessoGroup[]>(() => agruparProcessosPorConsultor(prop
         :processo="processo"
         :readonly="readonly"
         :destaque="processo.id === focoId"
+        :selecionada="processo.id === selecionadoId"
         :contagem-pasta="contagemPasta"
-        :expandido="controle.detalhes.has(processo.id)"
-        @update:expandido="controle.definirDetalhe(processo.id, $event)"
-        @edit="emit('edit', $event)"
+        @abrir="emit('abrir', $event)"
         @delete="emit('delete', $event)"
       />
     </div>
@@ -131,10 +137,9 @@ const groups = computed<ProcessoGroup[]>(() => agruparProcessosPorConsultor(prop
           :processo="processo"
           :readonly="readonly"
           :destaque="processo.id === focoId"
+          :selecionada="processo.id === selecionadoId"
           :contagem-pasta="contagemPasta"
-          :expandido="controle.detalhes.has(processo.id)"
-          @update:expandido="controle.definirDetalhe(processo.id, $event)"
-          @edit="emit('edit', $event)"
+          @abrir="emit('abrir', $event)"
           @delete="emit('delete', $event)"
         />
       </div>

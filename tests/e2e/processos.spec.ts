@@ -4,6 +4,7 @@ import { assertSupabaseLocal } from "./_guards/supabaseLocal";
 import { lerEnv } from "./_guards/supabaseEnv";
 import { hojeBrasilia } from "../../shared/utils/dataBrasilia";
 import { fixarVisaoLista } from "./_helpers/visaoProcessos";
+import { abrirBarraDaLinha, fecharBarra } from "./_helpers/barraProcesso";
 
 // Follow-Up de processos — e2e contra o dev server real.
 // Portado de tests/e2e/_aposentados/processos.skip.ts.
@@ -170,24 +171,21 @@ test.describe.serial("Follow-Up de processos", () => {
     await expect(lista).toContainText(P2);
   });
 
-  test("4 · expande uma linha e adiciona uma atualização à timeline", async ({ page }) => {
+  test("4 · abre a barra pela linha e adiciona uma atualização à timeline", async ({ page }) => {
     await page.goto("/processos", { waitUntil: "networkidle" });
     await expandGroup(page, "André Vitório");
 
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: P1 });
-    await row.locator("button").first().click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await expect(barra).toContainText("Nenhuma atualização ainda.");
 
-    const detail = row.locator('[id^="processo-detail-"]');
-    await expect(detail).toBeVisible();
-    await expect(detail).toContainText("Nenhuma atualização registrada ainda.");
-
-    const form = detail.locator('form[id^="form-nova-atualizacao-"]');
+    const form = barra.locator('form[id^="form-nova-atualizacao-"]');
     await form.locator('input[placeholder="Data (ex: 31/08)"]').fill("31/08");
     await form.locator('input[placeholder="Nova atualização..."]').fill("Fornecedor confirmou embarque.");
     await form.getByRole("button", { name: "Adicionar" }).click();
 
-    await expect(detail).toContainText("Fornecedor confirmou embarque.");
-    await expect(detail).not.toContainText("Nenhuma atualização registrada ainda.");
+    await expect(barra).toContainText("Fornecedor confirmou embarque.");
+    await expect(barra).not.toContainText("Nenhuma atualização ainda.");
   });
 
   test("5 · muda status para 'Entregue' e o processo passa a aparecer só na aba Entregues", async ({ page }) => {
@@ -195,9 +193,8 @@ test.describe.serial("Follow-Up de processos", () => {
     await expandGroup(page, "André Vitório");
 
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: P1 });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await barra.getByRole("button", { name: "Editar processo" }).click();
 
     await selectOption(page, "pf-status", "Entregue");
     await page.locator("#btn-save-processo").click();
@@ -205,6 +202,7 @@ test.describe.serial("Follow-Up de processos", () => {
 
     await expect(page.locator("#processo-group-list")).not.toContainText(P1);
 
+    await fecharBarra(page); // a barra continua aberta depois de salvar
     await page.locator("#tab-entregues").click();
     await expect(page.locator("#processo-delivered-list")).toContainText(P1);
   });
@@ -306,9 +304,8 @@ test.describe.serial("Follow-Up de processos", () => {
     await page.goto("/processos", { waitUntil: "networkidle" });
     await expandGroup(page, "Vinícius Alves");
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_DATA });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await barra.getByRole("button", { name: "Editar processo" }).click();
 
     // Texto antigo aparece como está (o campo é um botão com um pontinho de atenção).
     await expect(page.locator("#pf-data-embarque")).toContainText(dataEmbarqueOriginal);
@@ -317,7 +314,7 @@ test.describe.serial("Follow-Up de processos", () => {
     await page.locator("#btn-save-processo").click();
     await expect(page.locator("#toast-notice")).toContainText("Processo atualizado");
 
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    await barra.getByRole("button", { name: "Editar processo" }).click();
     await expect(page.locator("#pf-data-embarque")).toContainText(dataEmbarqueOriginal);
   });
 
@@ -334,16 +331,15 @@ test.describe.serial("Follow-Up de processos", () => {
 
     await expandGroup(page, "Gabriela Santana");
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_AT });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
+    const barra = await abrirBarraDaLinha(page, row);
 
-    const form = detail.locator('form[id^="form-nova-atualizacao-"]');
+    const form = barra.locator('form[id^="form-nova-atualizacao-"]');
     const textoInput = form.locator('input[placeholder="Nova atualização..."]');
     await textoInput.fill("fornecedor sinalizou atraso no despacho.");
     await expect(textoInput).toHaveValue("Fornecedor sinalizou atraso no despacho.");
 
     await form.getByRole("button", { name: "Adicionar" }).click();
-    await expect(detail).toContainText("Fornecedor sinalizou atraso no despacho.");
+    await expect(barra).toContainText("Fornecedor sinalizou atraso no despacho.");
   });
 
   test("13 · salva um processo com Nº Ordem preenchido sem erro e o stepper (− / +) ajusta o valor", async ({ page }) => {
@@ -367,9 +363,8 @@ test.describe.serial("Follow-Up de processos", () => {
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_ORDEM });
     await expect(row).toContainText("Ordem 3");
 
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await barra.getByRole("button", { name: "Editar processo" }).click();
     await expect(page.locator("#pf-numero-remessa")).toHaveValue("3");
 
     // Sem alterar nada, a edição não grava (patch diferencial): avisa e fecha.
@@ -378,7 +373,7 @@ test.describe.serial("Follow-Up de processos", () => {
     await expect(page.locator("#processo-form")).toHaveCount(0);
 
     // Aumentando pelo botão "+", grava sem erro e o rótulo é atualizado.
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    await barra.getByRole("button", { name: "Editar processo" }).click();
     await page.locator("#pf-numero-remessa-mais").click();
     await expect(page.locator("#pf-numero-remessa")).toHaveValue("4");
     await expect(page.locator("#processo-form")).toBeVisible(); // o botão não envia o formulário
@@ -387,7 +382,7 @@ test.describe.serial("Follow-Up de processos", () => {
     await expect(row).toContainText("Ordem 4");
 
     // Campo esvaziado e fora do foco volta a 1 (e "−" fica desabilitado).
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    await barra.getByRole("button", { name: "Editar processo" }).click();
     await page.locator("#pf-numero-remessa").fill("");
     await page.locator("#pf-numero-remessa").blur();
     await expect(page.locator("#pf-numero-remessa")).toHaveValue("1");
@@ -435,9 +430,8 @@ test.describe.serial("Follow-Up de processos", () => {
 
     await expandGroup(page, "Paulo Braga");
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_OUTRO });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await barra.getByRole("button", { name: "Editar processo" }).click();
 
     await expect(page.locator("#pf-fornecedor")).toContainText("Outro");
     await expect(page.locator("#pf-fornecedor-outro")).toHaveValue("Fabricante XYZ");
@@ -471,10 +465,9 @@ test.describe.serial("Follow-Up de processos", () => {
     await expandGroup(page, "Vinícius Alves");
 
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_LEGADO });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await expect(detail).toBeVisible();
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, row);
+    await expect(barra).toBeVisible();
+    await barra.getByRole("button", { name: "Editar processo" }).click();
 
     await expect(page.locator("#pf-despachante")).toContainText("Selecione");
     await expect(page.locator("#pf-fornecedor")).toContainText("Outro");
@@ -589,9 +582,8 @@ test.describe.serial("Follow-Up de processos", () => {
     await expect(page.locator("#toast-notice")).toContainText("Processo adicionado");
 
     const rowApaga = page.locator('[id^="processo-row-"]').filter({ hasText: APAGA });
-    await rowApaga.locator("button").first().click();
-    const detail = rowApaga.locator('[id^="processo-detail-"]');
-    await detail.getByRole("button", { name: "Editar processo" }).click();
+    const barra = await abrirBarraDaLinha(page, rowApaga);
+    await barra.getByRole("button", { name: "Editar processo" }).click();
     await expect(page.locator("#pf-pasta")).toHaveValue("2026 - 995");
     await page.locator("#pf-pasta").fill("");
     await page.locator("#btn-save-processo").click();
@@ -600,7 +592,7 @@ test.describe.serial("Follow-Up de processos", () => {
     expect(editado?.pasta).toBe("");
   });
 
-  test("19 · Laboratório e Brand por medicamento: normaliza ao sair do campo, grava no jsonb e aparece no detalhe", async ({ page }) => {
+  test("19 · Laboratório e Brand por medicamento: normaliza ao sair do campo, grava no jsonb e aparece na barra do processo", async ({ page }) => {
     const PACIENTE_LAB = `Paciente ${RUN} Laboratorio`;
     const db = createClient(env.url, env.serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
@@ -632,13 +624,12 @@ test.describe.serial("Follow-Up de processos", () => {
       { nome: "OPDIVO", laboratorio: "", brand: "bioequivalente" },
     ]);
 
-    // Detalhe da Lista: "Laboratório · Brand" abaixo de cada medicamento, só o que houver (sem "·" sobrando).
+    // Barra do processo: "Laboratório · Brand" abaixo de cada medicamento, só o que houver (sem "·" sobrando).
     await expandGroup(page, "André Vitório");
     const row = page.locator('[id^="processo-row-"]').filter({ hasText: PACIENTE_LAB });
-    await row.locator("button").first().click();
-    const detail = row.locator('[id^="processo-detail-"]');
-    await expect(detail.locator('[id^="detalhe-medicamento-extra-"]').nth(0)).toHaveText("Bristol-Myers Squibb EMS · Referência");
-    await expect(detail.locator('[id^="detalhe-medicamento-extra-"]').nth(1)).toHaveText("Bioequivalente");
+    const barra = await abrirBarraDaLinha(page, row);
+    await expect(barra.locator('[id^="painel-medicamento-extra-"]').nth(0)).toHaveText("Bristol-Myers Squibb EMS · Referência");
+    await expect(barra.locator('[id^="painel-medicamento-extra-"]').nth(1)).toHaveText("Bioequivalente");
     // A linha da Lista (resumo) não mostra laboratório nem brand.
     await expect(row.locator("button").first()).not.toContainText("Bristol");
   });

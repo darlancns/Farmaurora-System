@@ -139,21 +139,23 @@ test.describe("Responsividade de /processos", () => {
     expect(Math.abs(badgeBox!.y - nomeBox!.y)).toBeLessThanOrEqual(8);
   });
 
-  test("abaixo de lg (375px): a lixeira saiu do cabeçalho do card e vive no rodapé do detalhe, com toque de pelo menos 44px", async ({
+  test("abaixo de lg (375px): a lixeira não fica no card; exclui-se pela barra do processo, com toque de pelo menos 44px", async ({
     page,
   }) => {
     test.skip(!hasWriter, "defina E2E_ADMIN_EMAIL/PASSWORD ou E2E_OPERACIONAL_EMAIL/PASSWORD");
     await gotoProcessos(page, { width: 375, height: 800 });
 
-    // Antes de abrir o detalhe, nenhuma lixeira ocupa espaço no card.
+    // Nenhuma lixeira ocupa espaço no card.
     expect(await page.locator("[id^='btn-delete-processo-']:visible").count()).toBe(0);
 
     const row = page.locator("[id^='processo-row-']").first();
-    await row.locator("> button").click();
-    const excluir = row.locator("[id^='btn-delete-processo-footer-']");
+    await row.locator("[id^='btn-linha-processo-']").click();
+    await expect(page.locator("[data-testid='processo-painel']")).toBeVisible();
+    const excluir = page.locator("#btn-painel-excluir");
     if ((await excluir.count()) === 0) {
       test.skip(true, "conta de teste sem permissão de excluir processo");
     }
+    await excluir.scrollIntoViewIfNeeded();
     const box = await excluir.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.width).toBeGreaterThanOrEqual(44);

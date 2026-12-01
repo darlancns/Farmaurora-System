@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { fixarVisaoLista } from "./_helpers/visaoProcessos";
+import { fecharBarra } from "./_helpers/barraProcesso";
 
-// Card de processo (ProcessoRow) e detalhe (ProcessoDetail) de /processos abaixo de lg
+// Card de processo (ProcessoRow) de /processos abaixo de lg e a barra do processo que ele abre em tela cheia
 // (mobile e tablet). Cria 3 processos de teste via API (um normal, um com dados
 // adversariais — nome, transportadora, medicamento, nº de processo e
 // textos longos —, e um sem nenhum dado opcional) e SEMPRE apaga no afterAll, também via
@@ -26,7 +27,6 @@ const RUN = String(Date.now()).slice(-9);
 
 const ACCENT_DARK_RGB = "rgb(11, 57, 86)"; // --color-accent-dark
 const INK_SOFT_RGB = "rgb(76, 96, 105)"; // --color-ink-soft
-const PAPER_RGB = "rgb(238, 242, 241)"; // --color-paper
 
 const ROBUSTO = {
   paciente: `Maria Aparecida dos Santos ${RUN}`,
@@ -116,11 +116,11 @@ const VAZIO = {
 };
 
 const VIEWPORTS = [
-  { name: "375x667", width: 375, height: 667, colunas: 2, colunasDatas: 2 },
-  { name: "390x844", width: 390, height: 844, colunas: 2, colunasDatas: 2 },
-  { name: "768x1024", width: 768, height: 1024, colunas: 2, colunasDatas: 4 },
-  { name: "820x1180", width: 820, height: 1180, colunas: 2, colunasDatas: 4 },
-  { name: "1023x768 (último pixel antes de lg)", width: 1023, height: 768, colunas: 2, colunasDatas: 4 },
+  { name: "375x667", width: 375, height: 667 },
+  { name: "390x844", width: 390, height: 844 },
+  { name: "768x1024", width: 768, height: 1024 },
+  { name: "820x1180", width: 820, height: 1180 },
+  { name: "1023x768 (último pixel antes de lg)", width: 1023, height: 768 },
 ];
 
 type Ids = { robusto: string; adversarial: string; vazio: string };
@@ -165,40 +165,34 @@ async function irParaProcessos(page: Page, viewport: { width: number; height: nu
   await expect(page.locator("#tab-andamento")).toBeVisible();
   // Só os processos deste spec.
   await page.locator("#processo-search").fill(RUN);
-  // A busca acha 3 processos (≤ 5): os grupos E os detalhes abrem sozinhos. Os testes partem dos cards
-  // FECHADOS, então recolhe os detalhes (clicar no grupo aqui o fecharia).
+  // A busca acha 3 processos: os grupos abrem sozinhos; nenhum processo abre.
   await expect(page.locator("[id^='processo-row-proc_']")).toHaveCount(3);
-  for (const botao of await page.locator("[id^='processo-row-proc_'] > button").all()) await botao.click();
-  await expect(page.locator("[id^='processo-detail-']")).toHaveCount(0);
+  await expect(page.locator("[data-testid='processo-painel']")).toHaveCount(0);
 }
 
 const linha = (id: string) => `#processo-row-${id}`;
 
-async function abrirDetalhe(page: Page, id: string): Promise<void> {
-  await page.locator(`${linha(id)} > button`).click();
-  await expect(page.locator(`#processo-detail-${id}`)).toBeVisible();
+async function abrirBarra(page: Page, id: string): Promise<void> {
+  await page.locator(`#btn-linha-processo-${id}`).click();
+  await expect(page.locator(`#processo-painel-${id}`)).toBeVisible();
 }
 
-// Célula (rótulo + valor) de um campo do detalhe, pelo texto do rótulo, dentro do detalhe todo.
-function celula(page: Page, id: string, rotulo: string) {
-  return page.locator(`#processo-detail-${id} span:text-is("${rotulo}")`).first().locator("xpath=..");
+// Nenhum bloco de texto da barra passa da própria caixa, e a barra não rola de lado.
+async function expectBarraSemVazamento(page: Page, id: string): Promise<void> {
+  const barra = page.locator(`#processo-painel-${id}`);
+  expect(await barra.evaluate((el) => el.scrollWidth > el.clientWidth + 1), "barra rola de lado").toBe(false);
+  const vazamentos = await barra.evaluate((raiz) =>
+    [...raiz.querySelectorAll<HTMLElement>("span, p, li, h2, h3")]
+      .filter((el) => {
+        const cs = getComputedStyle(el);
+        return el.offsetParent !== null && cs.display !== "inline" && cs.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 1;
+      })
+      .map((el) => el.textContent?.trim().slice(0, 40)),
+  );
+  expect(vazamentos).toEqual([]);
 }
 
-async function boxCelula(page: Page, id: string, rotulo: string) {
-  const b = await celula(page, id, rotulo).boundingBox();
-  expect(b, `célula "${rotulo}" sem caixa`).not.toBeNull();
-  return b!;
-}
-
-// Dois campos na mesma linha, o segundo à direita do primeiro.
-async function expectLadoALado(page: Page, id: string, esquerda: string, direitaRotulo: string): Promise<void> {
-  const a = await boxCelula(page, id, esquerda);
-  const b = await boxCelula(page, id, direitaRotulo);
-  expect(Math.abs(a.y - b.y), `${esquerda} | ${direitaRotulo} na mesma linha`).toBeLessThanOrEqual(1);
-  expect(b.x, `${direitaRotulo} à direita de ${esquerda}`).toBeGreaterThanOrEqual(direita(a) - 1);
-}
-
-test.describe("/processos abaixo de lg — card e detalhe do processo", () => {
+test.describe("/processos abaixo de lg — card e barra do processo", () => {
   test.describe.configure({ retries: 2 });
 
   test.skip(!hasWriter, "defina E2E_ADMIN_EMAIL/PASSWORD ou E2E_OPERACIONAL_EMAIL/PASSWORD");
@@ -416,12 +410,12 @@ test.describe("/processos abaixo de lg — card e detalhe do processo", () => {
         expect(direita(icone)).toBeLessThanOrEqual(selo.x);
         await expect(page.locator(`#mobile-icon-pendencia-${ids!.adversarial}`)).toHaveCount(0);
 
-        // Seta ">" fechada (sem rotação) → "v" aberta (girada 90°).
-        const seta = page.locator(`${linha(id)} > button svg`).first();
-        // Tailwind v4 aplica rotate-90 pela propriedade `rotate` (não por `transform`).
+        // A seta ">" é fixa: a linha não expande mais, abre a barra. (Tailwind v4 aplicaria o giro por `rotate`.)
+        const seta = page.locator(`#btn-linha-processo-${id} svg`).first();
         expect(await seta.evaluate((el) => getComputedStyle(el).rotate)).toBe("none");
-        await abrirDetalhe(page, id);
-        await expect.poll(() => seta.evaluate((el) => getComputedStyle(el).rotate)).toBe("90deg");
+        await abrirBarra(page, id);
+        await fecharBarra(page);
+        expect(await seta.evaluate((el) => getComputedStyle(el).rotate)).toBe("none");
       });
 
       test("lixeira e blocos desktop do cabeçalho do card ficam ocultos (não ocupam espaço)", async ({ page }) => {
@@ -430,245 +424,76 @@ test.describe("/processos abaixo de lg — card e detalhe do processo", () => {
           await expect(page.locator(oculto), oculto).toBeHidden();
           expect(await page.locator(oculto).boundingBox(), oculto).toBeNull();
         }
-        await abrirDetalhe(page, id);
-        await expect(page.locator(`#btn-edit-processo-${id}`)).toBeHidden();
       });
 
-      test("detalhe: título em caixa alta, fundo cinza, Medicamentos em largura total", async ({ page }) => {
-        const id = ids!.robusto;
-        await abrirDetalhe(page, id);
-        const detalhe = page.locator(`#processo-detail-${id}`);
-        expect(await detalhe.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(PAPER_RGB);
-
-        const titulo = detalhe.locator("p").first();
-        await expect(titulo).toHaveText(/detalhe do processo/i);
-        const estiloTitulo = await titulo.evaluate((el) => {
-          const cs = getComputedStyle(el);
-          return { transform: cs.textTransform, color: cs.color, size: parseFloat(cs.fontSize) };
-        });
-        expect(estiloTitulo).toEqual({ transform: "uppercase", color: INK_SOFT_RGB, size: 11 });
-
-        const medicamentos = detalhe.locator("div", { hasText: /^Medicamentos:/ }).first();
-        const mb = (await medicamentos.boundingBox())!;
-        const db = (await detalhe.boundingBox())!;
-        expect(mb.width).toBeGreaterThanOrEqual(db.width - 34); // só perde o padding de 16px de cada lado
-        await expect(medicamentos).toContainText("Pembrolizumabe 100mg 4 cx e Nivolumabe 40mg 2 cx");
-      });
-
-      test("detalhe: 2 colunas abaixo de lg (1-2 em cima, 3-4 embaixo), cada coluna um empilhado", async ({ page }) => {
-        const id = ids!.robusto;
-        await abrirDetalhe(page, id);
-
-        const grade = page.locator(`#processo-detail-${id} > div.grid`).first();
-        const colunas = await grade.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
-        expect(colunas).toBe(viewport.colunas);
-
-        // Coluna 1 | coluna 2 na mesma linha (os topos: Pasta | Envio); coluna 3 | coluna 4 na linha de baixo
-        // (Fornecedor | Transportadora).
-        await expectLadoALado(page, id, "Pasta", "Envio");
-        await expectLadoALado(page, id, "Fornecedor", "Transportadora");
-        const nAwb = await boxCelula(page, id, "Nº AWB");
-        const nRemessa = await boxCelula(page, id, "Nº Ordem");
-        const fornecedor = await boxCelula(page, id, "Fornecedor");
-        expect(fornecedor.y, "colunas 3-4 abaixo das colunas 1-2").toBeGreaterThan(Math.max(nAwb.y, nRemessa.y));
-
-        // Cada coluna empilha seus campos, todos no mesmo x e em ordem vertical crescente.
-        const empilhados = [
-          ["Pasta", "PO", "Nº Ordem"],
-          ["Envio", "Cia. aérea", "Nº AWB"],
-          ["Fornecedor", "Despachante", "Nº do processo"],
-          ["Transportadora", "Local de entrega"],
-        ];
-        for (const coluna of empilhados) {
-          const boxes = [];
-          for (const rotulo of coluna) boxes.push(await boxCelula(page, id, rotulo));
-          for (let i = 1; i < boxes.length; i++) {
-            expect(boxes[i]!.y, `${coluna[i]} abaixo de ${coluna[i - 1]}`).toBeGreaterThan(boxes[i - 1]!.y);
-            expect(Math.abs(boxes[i]!.x - boxes[0]!.x), `${coluna[i]} alinhado à coluna`).toBeLessThanOrEqual(1);
-          }
-        }
-        // Coluna 2 à direita da 1 (e a 4 à direita da 3).
-        expect((await boxCelula(page, id, "Envio")).x).toBeGreaterThan((await boxCelula(page, id, "Pasta")).x);
-        expect((await boxCelula(page, id, "Transportadora")).x).toBeGreaterThan(fornecedor.x);
-        await expect(celula(page, id, "Rastreio")).toHaveCount(0);
-
-        // Rótulo pequeno e cinza em cima, valor embaixo; AWB monoespaçado.
-        const pasta = celula(page, id, "Pasta");
-        const rotulo = pasta.locator("span").nth(0);
-        const valor = pasta.locator("span").nth(1);
-        const rb = (await rotulo.boundingBox())!;
-        const vb = (await valor.boundingBox())!;
-        expect(vb.y).toBeGreaterThanOrEqual(rb.y + rb.height - 1);
-        expect(await rotulo.evaluate((el) => getComputedStyle(el).color)).toBe(INK_SOFT_RGB);
-        const awb = celula(page, id, "Nº AWB").locator("span").nth(1);
-        expect(await awb.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/mono/i);
-      });
-
-      test("detalhe: Nº do processo e Transportadora cabem na coluna, sem overflow, com dados adversariais", async ({
+      test("a barra abre em tela cheia, por cima do BottomNav, com a linha marcada; fechar devolve o foco à linha", async ({
         page,
       }) => {
-        const id = ids!.adversarial;
-        await abrirDetalhe(page, id);
-        const grade = (await page.locator(`#processo-detail-${id} > div.grid`).first().boundingBox())!;
-        const larguraColuna = (grade.width - 16) / 2; // 2 colunas, folga de 16px
-
-        // Nº do processo (coluna 3, esquerda) e Transportadora (coluna 4, direita) ocupam a largura de UMA coluna.
-        const np = await boxCelula(page, id, "Nº do processo");
-        const tr = await boxCelula(page, id, "Transportadora");
-        for (const [rotulo, c] of [["Nº do processo", np], ["Transportadora", tr]] as const) {
-          expect(c.width, `${rotulo} na largura da coluna`).toBeLessThanOrEqual(larguraColuna + 1);
-          expect(c.x, `${rotulo} dentro da grade`).toBeGreaterThanOrEqual(grade.x - 1);
-          expect(c.x + c.width, `${rotulo} dentro da grade`).toBeLessThanOrEqual(grade.x + grade.width + 1);
-        }
-        expect(Math.abs(np.x - grade.x), "Nº do processo começa na margem").toBeLessThanOrEqual(1);
-        expect(tr.x, "Transportadora na coluna da direita").toBeGreaterThanOrEqual(direita(np) - 1);
-
-        // Nenhum valor do detalhe vaza do próprio bloco.
-        const vazamentos = await page.locator(`#processo-detail-${id}`).evaluate((det) =>
-          [...det.querySelectorAll<HTMLElement>("span, p, li")]
-            .filter((el) => el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== "inline")
-            .map((el) => el.textContent?.trim().slice(0, 40)),
-        );
-        expect(vazamentos).toEqual([]);
-
-        // Nº do processo: monoespaçado e só quebra depois de ponto, barra ou traço.
-        const valorNp = celula(page, id, "Nº do processo").locator("span.lg\\:hidden");
-        expect(await valorNp.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/mono/i);
-        const quebras = await valorNp.evaluate((el) => {
-          const texto = el.firstChild ? (el.textContent ?? "") : "";
-          const nos: Text[] = [];
-          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-          for (let n = walker.nextNode(); n; n = walker.nextNode()) nos.push(n as Text);
-          const linhas: { top: number; ultimo: string }[] = [];
-          for (const no of nos) {
-            for (let i = 0; i < no.length; i++) {
-              const r = document.createRange();
-              r.setStart(no, i);
-              r.setEnd(no, i + 1);
-              const rect = r.getClientRects()[0];
-              if (!rect || no.data[i]!.trim() === "") continue;
-              const ultima = linhas[linhas.length - 1];
-              if (!ultima || Math.abs(ultima.top - rect.top) > 4) linhas.push({ top: rect.top, ultimo: no.data[i]! });
-              else ultima.ultimo = no.data[i]!;
-            }
-          }
-          return { texto, finais: linhas.slice(0, -1).map((l) => l.ultimo) };
-        });
-        for (const fim of quebras.finais) expect(fim, `linha terminando em "${fim}"`).toMatch(/[./-]/);
-
-        // Transportadora: nome longo quebra em palavras; o valor (R$) fica em linha própria, logo abaixo.
-        const trValor = celula(page, id, "Transportadora").locator("span", { hasText: "R$ 98.765,43" }).last();
-        await expect(trValor).toBeVisible();
-        const nomeLinha = (await celula(page, id, "Transportadora").locator("span").nth(1).boundingBox())!;
-        const valorBox = (await trValor.boundingBox())!;
-        expect(valorBox.y).toBeGreaterThan(nomeLinha.y);
-        expect(valorBox.width).toBeLessThanOrEqual(grade.width);
-        expect(await trValor.evaluate((el) => parseInt(getComputedStyle(el).fontWeight, 10))).toBeGreaterThanOrEqual(600);
-        // O "— " separador existe no DOM (oculto) só pro desktop: o texto visível não o tem.
-        await expect(celula(page, id, "Transportadora")).not.toContainText("— R$", { useInnerText: true });
+        const id = ids!.robusto;
+        await abrirBarra(page, id);
+        const caixa = (await page.locator(`#processo-painel-${id}`).boundingBox())!;
+        expect(Math.round(caixa.x)).toBe(0);
+        expect(Math.round(caixa.width)).toBe(viewport.width);
+        expect(Math.round(caixa.height)).toBe(viewport.height);
+        expect(
+          await page.evaluate(
+            ([x, y]) => document.elementFromPoint(x!, y!)?.closest("[data-testid='processo-painel']") !== null,
+            [viewport.width / 2, viewport.height - 8],
+          ),
+          "o rodapé da tela é da barra, não do BottomNav",
+        ).toBe(true);
+        await expect(page.locator(linha(id))).toHaveAttribute("data-selecionada", "true");
+        await expect(page.locator("#btn-painel-fechar")).toBeFocused();
+        await fecharBarra(page);
+        await expect(page.locator(`#btn-linha-processo-${id}`)).toBeFocused();
       });
 
-      test("detalhe: campos vazios (não-data) aparecem como —; datas vazias somem, e sem nenhuma a seção Datas some", async ({ page }) => {
+      test("barra com dados adversariais: Nº do processo, transportadora, medicamentos e atualizações sem overflow", async ({ page }) => {
+        const id = ids!.adversarial;
+        await abrirBarra(page, id);
+        await expect(page.locator("#painel-numero-processo")).toHaveText(ADVERSARIAL.numeroProcesso);
+        await expect(page.locator("#painel-transportadora")).toContainText("R$ 98.765,43");
+        await expectBarraSemVazamento(page, id);
+      });
+
+      test("barra: campo vazio não aparece (nem '—'); sem datas, a seção Datas some", async ({ page }) => {
         const id = ids!.vazio;
-        await abrirDetalhe(page, id);
-        const rotulos = ["Pasta", "PO", "Despachante", "Fornecedor", "Envio", "Cia. aérea", "Nº AWB", "Local de entrega", "Nº do processo"];
-        for (const r of rotulos) {
-          const c = celula(page, id, r);
-          await expect(c, r).toBeVisible();
-          if (r !== "Pasta") await expect(c.locator("span").nth(1), r).toHaveText("—");
+        await abrirBarra(page, id);
+        for (const bloco of ["datas", "envio", "entrega", "numero-processo"]) {
+          await expect(page.locator(`#painel-bloco-${bloco}`), bloco).toHaveCount(0);
         }
-        // Nenhuma data preenchida: nem os rótulos, nem o "—", nem a seção.
-        for (const r of [
-          "Compra (PO)", "Embarque", "Abertura thread", "Chegada Brasil", "Registro Radar", "Registro Duimp",
-          "Registro Lpco", "MS Anexado em", "Prazo da ANVISA", "Previsão entrega", "Suposta estimativa",
-        ]) {
-          await expect(page.locator(`#processo-detail-${id} span:text-is("${r}")`), r).toHaveCount(0);
-        }
-        await expect(page.locator(`#processo-detail-datas-${id}`)).toHaveCount(0);
-        // Sem transportadora, o bloco não existe (condição idêntica à de hoje).
-        await expect(page.locator(`#processo-detail-${id} span:text-is("Transportadora")`)).toHaveCount(0);
+        const secoes = await page.locator("#painel-corpo > section").allTextContents();
+        expect(secoes.filter((t) => t.includes("—"))).toEqual([]);
       });
 
-      test("datas: grade (2 colunas abaixo de sm), pares na ordem, Previsão em azul-marinho e negrito, estimativa em largura total", async ({
+      test("barra: datas em 2 colunas abaixo de 640px e 3 a partir daí, previsão em destaque e estimativa em largura total", async ({
         page,
       }) => {
         const id = ids!.robusto;
-        await abrirDetalhe(page, id);
-
-        const titulo = page.locator(`#processo-detail-${id} p`, { hasText: /^Datas$/ });
-        expect(await titulo.evaluate((el) => getComputedStyle(el).textTransform)).toBe("uppercase");
-        const grade = titulo.locator("xpath=following-sibling::div[1]");
+        await abrirBarra(page, id);
+        const grade = page.locator("#painel-bloco-datas .grid");
         expect(await grade.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)).toBe(
-          viewport.colunasDatas,
+          viewport.width < 640 ? 2 : 3,
         );
-
-        // As 11 datas (o robusto tem todas), na ordem: ... Registro Lpco, MS Anexado em, Prazo da ANVISA, Previsão.
-        if (viewport.colunasDatas === 2) {
-          await expectLadoALado(page, id, "Compra (PO)", "Embarque");
-          await expectLadoALado(page, id, "Abertura thread", "Chegada Brasil");
-          await expectLadoALado(page, id, "Registro Radar", "Registro Duimp");
-          await expectLadoALado(page, id, "Registro Lpco", "MS Anexado em");
-          await expectLadoALado(page, id, "Prazo da ANVISA", "Previsão entrega");
-        } else {
-          await expectLadoALado(page, id, "Compra (PO)", "Embarque");
-          await expectLadoALado(page, id, "Embarque", "Abertura thread");
-          await expectLadoALado(page, id, "Abertura thread", "Chegada Brasil");
-          await expectLadoALado(page, id, "Registro Radar", "Registro Duimp");
-          await expectLadoALado(page, id, "Registro Lpco", "MS Anexado em");
-          await expectLadoALado(page, id, "Prazo da ANVISA", "Previsão entrega");
-        }
-        await expect(celula(page, id, "MS Anexado em")).toContainText("24/08/2026");
-        await expect(celula(page, id, "Prazo da ANVISA")).toContainText("10/09/2026");
-
-        // Rótulo em cima, data embaixo.
-        const compra = celula(page, id, "Compra (PO)");
-        const rb = (await compra.locator("span").nth(0).boundingBox())!;
-        const vb = (await compra.locator("span").nth(1).boundingBox())!;
-        expect(vb.y).toBeGreaterThanOrEqual(rb.y + rb.height - 1);
-
-        // Previsão destacada.
-        const previsao = celula(page, id, "Previsão entrega").locator("span").nth(1);
-        const estilo = await previsao.evaluate((el) => {
-          const cs = getComputedStyle(el);
-          return { color: cs.color, peso: parseInt(cs.fontWeight, 10) };
-        });
-        expect(estilo.color).toBe(ACCENT_DARK_RGB);
-        expect(estilo.peso).toBeGreaterThanOrEqual(600);
-        const comum = await celula(page, id, "Embarque").locator("span").nth(1).evaluate((el) => getComputedStyle(el).color);
-        expect(comum).not.toBe(ACCENT_DARK_RGB);
-
-        // Suposta estimativa: largura total, abaixo das demais.
+        await expect(page.locator("#painel-ms-anexado")).toHaveText("24/08/2026");
+        await expect(page.locator("#painel-prazo-anvisa")).toHaveText("10/09/2026");
+        const cor = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el).color);
+        expect(await cor("#painel-previsao-entrega")).toBe(ACCENT_DARK_RGB);
+        expect(await cor("#painel-data-embarque")).not.toBe(ACCENT_DARK_RGB);
         const gb = (await grade.boundingBox())!;
-        const sup = await boxCelula(page, id, "Suposta estimativa");
-        const prev = await boxCelula(page, id, "Previsão entrega");
-        expect(sup.y).toBeGreaterThanOrEqual(prev.y + prev.height - 1);
+        const sup = (await page.locator("#painel-suposta-estimativa").locator("xpath=..").boundingBox())!;
         expect(sup.width).toBeGreaterThanOrEqual(gb.width - 1);
-        await expect(celula(page, id, "Suposta estimativa")).toContainText("Entre 28/08 e 02/09");
       });
 
-      test("atualizações: data monoespaçada à esquerda, texto à direita quebrando normalmente", async ({ page }) => {
+      test("barra: atualização longa quebra sem overflow; o formulário fica empilhado, em largura total e com toque ≥44px", async ({
+        page,
+      }) => {
         const id = ids!.adversarial;
-        await abrirDetalhe(page, id);
-        const titulo = page.locator(`#processo-detail-${id} p`, { hasText: /^Atualizações$/ });
-        expect(await titulo.evaluate((el) => getComputedStyle(el).textTransform)).toBe("uppercase");
-
-        const item = page.locator(`#processo-detail-${id} ol > li`).first();
-        expect(await item.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("row");
-        const data = item.locator("span").nth(0);
-        const texto = item.locator("span").nth(1);
-        expect(await data.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/mono/i);
-        const db = (await data.boundingBox())!;
-        const tb = (await texto.boundingBox())!;
-        const ib = (await item.boundingBox())!;
-        expect(tb.x).toBeGreaterThanOrEqual(direita(db) - 1);
-        expect(Math.abs(tb.y - db.y)).toBeLessThanOrEqual(2);
-        expect(direita(tb)).toBeLessThanOrEqual(direita(ib) + 1);
-        // Texto longo quebra em mais de uma linha (nada de nowrap) e sem overflow.
-        if (viewport.width < 800) expect(tb.height).toBeGreaterThan(20);
-        expect(await texto.evaluate((el) => getComputedStyle(el).whiteSpace)).toBe("normal");
-        expect(await texto.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(false);
-
-        // Formulário de nova atualização: campos empilhados em largura total, toque ≥44px.
+        await abrirBarra(page, id);
+        const item = page.locator(`#atualizacao-${id}-0`);
+        await item.scrollIntoViewIfNeeded();
+        await expect(item).toContainText(ADVERSARIAL.atualizacoes[0]!.texto);
+        await expectBarraSemVazamento(page, id);
         const form = page.locator(`#form-nova-atualizacao-${id}`);
         expect(await form.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("column");
         for (const sel of ["input >> nth=0", "input >> nth=1", "button[type=submit]"]) {
@@ -678,66 +503,36 @@ test.describe("/processos abaixo de lg — card e detalhe do processo", () => {
         }
       });
 
-      test("rodapé: Editar (contorno azul-marinho) e lixeira lado a lado, toque ≥44px, no fim do detalhe", async ({
+      test("barra: Mover, Editar, Fechar e Excluir com toque ≥44px; Editar abre o formulário e excluir pede confirmação (cancelar não exclui)", async ({
         page,
       }) => {
         const id = ids!.robusto;
-        await abrirDetalhe(page, id);
-        const rodape = await box(page, `#processo-acoes-${id}`);
-        const editar = await box(page, `#btn-edit-processo-footer-${id}`);
-        const lixeira = await box(page, `#btn-delete-processo-footer-${id}`);
-        const detalhe = await box(page, `#processo-detail-${id}`);
-        const form = await box(page, `#form-nova-atualizacao-${id}`);
-
-        expect(Math.abs(centerY(editar) - centerY(lixeira))).toBeLessThanOrEqual(1);
-        expect(lixeira.x).toBeGreaterThanOrEqual(direita(editar) - 1);
-        for (const b of [editar, lixeira]) {
-          expect(b.width).toBeGreaterThanOrEqual(44);
-          expect(b.height).toBeGreaterThanOrEqual(44);
+        await abrirBarra(page, id);
+        for (const sel of [`#btn-mover-painel-${id}`, "#btn-painel-editar", "#btn-painel-fechar"]) {
+          const b = await box(page, sel);
+          expect(b.width, sel).toBeGreaterThanOrEqual(44);
+          expect(b.height, sel).toBeGreaterThanOrEqual(44);
         }
-        // No fim do detalhe: abaixo do formulário de atualização e encostado na base do bloco.
-        expect(rodape.y).toBeGreaterThanOrEqual(form.y + form.height - 1);
-        expect(direita(rodape)).toBeLessThanOrEqual(direita(detalhe) + 1);
-        expect(detalhe.y + detalhe.height - (rodape.y + rodape.height)).toBeLessThanOrEqual(20);
-
-        const estiloEditar = await page.locator(`#btn-edit-processo-footer-${id}`).evaluate((el) => {
-          const cs = getComputedStyle(el);
-          return { borda: cs.borderTopColor, larguraBorda: cs.borderTopWidth, cor: cs.color, fundo: cs.backgroundColor };
-        });
-        expect(estiloEditar).toEqual({ borda: ACCENT_DARK_RGB, larguraBorda: "1px", cor: ACCENT_DARK_RGB, fundo: "rgba(0, 0, 0, 0)" });
-        await expect(page.locator(`#btn-edit-processo-footer-${id}`)).toHaveText("Editar");
-        expect(await page.locator(`#btn-delete-processo-footer-${id}`).evaluate((el) => getComputedStyle(el).color)).toBe(
-          INK_SOFT_RGB,
-        );
-      });
-
-      test("rodapé reaproveita os handlers: Editar abre o formulário do processo; lixeira pede confirmação (e cancelar não exclui)", async ({
-        page,
-      }) => {
-        const id = ids!.robusto;
-        await abrirDetalhe(page, id);
-
-        await page.locator(`#btn-edit-processo-footer-${id}`).click();
+        await page.locator("#btn-painel-editar").click();
         await expect(page.locator("#processo-form-modal-overlay")).toBeVisible();
         await expect(page.locator("#pf-paciente")).toHaveValue(ROBUSTO.paciente);
         await page.keyboard.press("Escape");
         await expect(page.locator("#processo-form-modal-overlay")).toHaveCount(0);
 
-        await page.locator(`#btn-delete-processo-footer-${id}`).click();
-        await expect(page.locator("#confirm-dialog-overlay")).toBeVisible();
+        const excluir = page.locator("#btn-painel-excluir");
+        await excluir.scrollIntoViewIfNeeded();
+        expect((await excluir.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await excluir.click();
         await expect(page.locator("#confirm-dialog-overlay")).toContainText(ROBUSTO.paciente);
         await page.locator("#btn-confirm-dialog-cancel").click();
         await expect(page.locator("#confirm-dialog-overlay")).toHaveCount(0);
+        await fecharBarra(page);
         await expect(page.locator(linha(id))).toBeVisible();
       });
 
-      test("botão flutuante '+' (Novo processo) não cobre o rodapé nem o último card", async ({ page }) => {
+      test("botão flutuante '+' (Novo processo) não cobre o último card", async ({ page }) => {
         const novo = page.getByRole("button", { name: "Novo processo" });
         await expect(novo).toBeVisible();
-
-        // Abre os 3 e rola até o fim: o último card (Flávia) termina acima do botão flutuante,
-        // e os botões do rodapé dele recebem o toque (nada por cima).
-        for (const id of [ids!.adversarial, ids!.vazio, ids!.robusto]) await abrirDetalhe(page, id);
         await page.evaluate(() => {
           const main = document.querySelector<HTMLElement>("#app-main-content")!;
           main.scrollTop = main.scrollHeight;
@@ -747,28 +542,14 @@ test.describe("/processos abaixo de lg — card e detalhe do processo", () => {
           () => document.querySelector("#processos-page")!.lastElementChild!.getBoundingClientRect().bottom,
         );
         expect(fimLista).toBeLessThanOrEqual(fab.y);
-
-        const rodape = await box(page, `#processo-acoes-${ids!.robusto}`);
-        expect(rodape.y + rodape.height).toBeLessThanOrEqual(fab.y);
-        for (const sel of [`#btn-edit-processo-footer-${ids!.robusto}`, `#btn-delete-processo-footer-${ids!.robusto}`]) {
-          const b = await box(page, sel);
-          const topo = await page.evaluate(
-            ([x, y, s]) => document.elementFromPoint(x as number, y as number)?.closest(s as string) !== null,
-            [b.x + b.width / 2, b.y + b.height / 2, sel],
-          );
-          expect(topo, `${sel} coberto`).toBe(true);
-        }
       });
 
-      test("sem overflow horizontal: lista aberta e fechada, e aba Entregues", async ({ page }) => {
-        expect(await hasHorizontalOverflow(page), "lista fechada").toBe(false);
-        for (const id of [ids!.adversarial, ids!.vazio, ids!.robusto]) await abrirDetalhe(page, id);
-        expect(await hasHorizontalOverflow(page), "lista com os 3 abertos").toBe(false);
-        for (const id of [ids!.robusto, ids!.adversarial]) {
-          const r = await box(page, linha(id));
-          const d = await box(page, `#processo-detail-${id}`);
-          expect(direita(d)).toBeLessThanOrEqual(direita(r) + 1);
-          expect(d.x).toBeGreaterThanOrEqual(r.x - 1);
+      test("sem overflow horizontal: lista, cada barra aberta e a aba Entregues", async ({ page }) => {
+        expect(await hasHorizontalOverflow(page), "lista").toBe(false);
+        for (const id of [ids!.adversarial, ids!.vazio, ids!.robusto]) {
+          await abrirBarra(page, id);
+          expect(await hasHorizontalOverflow(page), `barra ${id}`).toBe(false);
+          await fecharBarra(page);
         }
         await page.locator("#tab-entregues").click();
         await page.waitForTimeout(200);

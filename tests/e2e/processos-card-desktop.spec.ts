@@ -2,12 +2,10 @@ import { test, expect, type Page } from "@playwright/test";
 import { fixarVisaoLista } from "./_helpers/visaoProcessos";
 import { VIEWPORT_ANTES_TELAS_GRANDES, VIEWPORTS_TELAS_GRANDES } from "./_helpers/viewports";
 
-// Card de processo e detalhe de /processos de lg (1024px) pra cima — regra crítica do refino
-// mobile: o DESKTOP NÃO MUDA. Este spec trava o layout de sempre (linha em uma fileira com
-// badge/data/responsável à direita, lixeira no cabeçalho do card, detalhe em 4 colunas,
-// "Editar processo" no cabeçalho do detalhe) e garante que o rodapé Editar/lixeira do
-// mobile não aparece. A comparação pixel a pixel contra o baseline é feita à parte
-// (screenshots antes × depois); aqui ficam as asserções explícitas de estilo/posição.
+// Linha de processo da Lista e a barra lateral que ela abre, de lg (1024px) pra cima. Este spec trava o layout de sempre
+// da linha (uma fileira com badge/data/responsável à direita e a lixeira no fim) e a barra de 600px por cima da Lista. A
+// comparação pixel a pixel contra o baseline é feita à parte (screenshots antes × depois); aqui ficam as asserções
+// explícitas de estilo/posição.
 //
 // Cria 2 processos de teste via API e apaga no afterAll, também via API (mesmo padrão de
 // processos-card-mobile.spec.ts).
@@ -95,11 +93,7 @@ async function box(page: Page, selector: string) {
 const centerY = (b: { y: number; height: number }): number => b.y + b.height / 2;
 const direita = (b: { x: number; width: number }): number => b.x + b.width;
 
-function celula(page: Page, id: string, rotulo: string) {
-  return page.locator(`#processo-detail-${id} span:text-is("${rotulo}")`).first().locator("xpath=..");
-}
-
-test.describe("/processos em lg+ — card e detalhe inalterados", () => {
+test.describe("/processos em lg+ — linha da Lista e barra do processo", () => {
   test.describe.configure({ retries: 2 });
 
   test.skip(!hasWriter, "defina E2E_ADMIN_EMAIL/PASSWORD ou E2E_OPERACIONAL_EMAIL/PASSWORD");
@@ -142,11 +136,9 @@ test.describe("/processos em lg+ — card e detalhe inalterados", () => {
         await page.goto("/processos", { waitUntil: "networkidle" });
         await expect(page.locator("#tab-andamento")).toBeVisible();
         await page.locator("#processo-search").fill(RUN);
-        // A busca acha 2 processos (≤ 5): os grupos E os detalhes abrem sozinhos. Os testes partem dos cards
-        // FECHADOS, então recolhe os detalhes (clicar no grupo aqui o fecharia).
+        // A busca acha 2 processos: os grupos abrem sozinhos; nenhum processo abre.
         await expect(page.locator("[id^='processo-row-proc_']")).toHaveCount(2);
-        for (const botao of await page.locator("[id^='processo-row-proc_'] > button").all()) await botao.click();
-        await expect(page.locator("[id^='processo-detail-']")).toHaveCount(0);
+        await expect(page.locator("[data-testid='processo-painel']")).toHaveCount(0);
       });
 
       test("card fechado: linha única (nome, Ordem N·pasta, medicamento | badge, data, responsável | lixeira), sem o card mobile", async ({
@@ -162,7 +154,7 @@ test.describe("/processos em lg+ — card e detalhe inalterados", () => {
 
         // Botão da linha em fileira (container query @[700px] intacta) e centralizado.
         const botao = await page
-          .locator(`#processo-row-${id} > button`)
+          .locator(`#btn-linha-processo-${id}`)
           .evaluate((el) => {
             const cs = getComputedStyle(el);
             return { flexDirection: cs.flexDirection, alignItems: cs.alignItems, gap: cs.columnGap };
@@ -224,97 +216,64 @@ test.describe("/processos em lg+ — card e detalhe inalterados", () => {
         await expect(page.locator(`#badge-status-${ids!.adversarial}`)).toHaveText("Desembaraço");
       });
 
-      test("detalhe: 4 colunas, 'Editar processo' no cabeçalho, sem rodapé Editar/lixeira, valores monoespaçados", async ({
+      test("clicar na linha abre a barra: 600px à direita, por cima da Lista, com a linha marcada; Esc fecha e devolve o foco", async ({
         page,
       }) => {
         const id = ids!.robusto;
-        await page.locator(`#processo-row-${id} > button`).click();
-        await expect(page.locator(`#processo-detail-${id}`)).toBeVisible();
+        const antes = await box(page, `#processo-row-${id}`);
+        await page.locator(`#btn-linha-processo-${id}`).click();
+        const barra = page.locator(`#processo-painel-${id}`);
+        await expect(barra).toBeVisible();
+        const caixa = (await barra.boundingBox())!;
+        expect(Math.round(caixa.width)).toBe(600);
+        expect(Math.round(direita(caixa))).toBe(viewport.width);
+        expect(Math.round(caixa.height)).toBe(viewport.height);
+        // Sobrepõe: a Lista não encolhe.
+        const depois = await box(page, `#processo-row-${id}`);
+        expect(Math.abs(depois.width - antes.width)).toBeLessThanOrEqual(1);
+        await expect(page.locator(`#processo-row-${id}`)).toHaveAttribute("data-selecionada", "true");
+        await expect(page.locator("#btn-painel-fechar")).toBeFocused();
 
-        // Rodapé do mobile ausente (oculto, sem caixa) e cabeçalho com o botão de sempre.
-        for (const oculto of [`#processo-acoes-${id}`, `#btn-edit-processo-footer-${id}`, `#btn-delete-processo-footer-${id}`]) {
-          await expect(page.locator(oculto), oculto).toBeHidden();
-          expect(await page.locator(oculto).boundingBox(), oculto).toBeNull();
-        }
-        const editar = await box(page, `#btn-edit-processo-${id}`);
-        const titulo = await box(page, `#processo-detail-${id} p`);
-        await expect(page.locator(`#btn-edit-processo-${id}`)).toHaveText("Editar processo");
-        expect(Math.abs(centerY(editar) - centerY(titulo))).toBeLessThanOrEqual(14);
-        expect(editar.x).toBeGreaterThan(direita(titulo));
-
-        // Duas grades de 4 colunas (campos e datas), com folga de 16px entre colunas.
-        const grades = page.locator(`#processo-detail-${id} div.grid`);
-        await expect(grades).toHaveCount(2);
-        for (let i = 0; i < 2; i++) {
-          const estilo = await grades.nth(i).evaluate((el) => {
-            const cs = getComputedStyle(el);
-            return { colunas: cs.gridTemplateColumns.split(" ").length, colGap: cs.columnGap, rowGap: cs.rowGap };
-          });
-          expect(estilo).toEqual({ colunas: 4, colGap: "16px", rowGap: "8px" });
-        }
-
-        // 4 colunas de largura igual, cada uma um empilhado independente: Pasta/PO/Nº Ordem,
-        // Envio/Cia. aérea/Nº AWB, Fornecedor/Despachante/Nº do processo, Transportadora/Local de entrega.
-        const pasta = (await celula(page, id, "Pasta").boundingBox())!;
-        const empilhados = [
-          ["Pasta", "PO", "Nº Ordem"],
-          ["Envio", "Cia. aérea", "Nº AWB"],
-          ["Fornecedor", "Despachante", "Nº do processo"],
-          ["Transportadora", "Local de entrega"],
-        ];
-        const topos: { x: number; y: number }[] = [];
-        for (const coluna of empilhados) {
-          const boxes = [];
-          for (const rotulo of coluna) boxes.push((await celula(page, id, rotulo).boundingBox())!);
-          topos.push({ x: boxes[0]!.x, y: boxes[0]!.y });
-          for (let i = 0; i < boxes.length; i++) {
-            expect(Math.abs(boxes[i]!.width - pasta.width), `${coluna[i]} com a largura de uma coluna`).toBeLessThanOrEqual(1);
-            expect(Math.abs(boxes[i]!.x - boxes[0]!.x), `${coluna[i]} alinhado à coluna`).toBeLessThanOrEqual(1);
-            if (i > 0) expect(boxes[i]!.y, `${coluna[i]} abaixo de ${coluna[i - 1]}`).toBeGreaterThan(boxes[i - 1]!.y);
-          }
-        }
-        // Os 4 topos na mesma linha, da esquerda para a direita.
-        for (let i = 1; i < topos.length; i++) {
-          expect(Math.abs(topos[i]!.y - topos[0]!.y), `topo da coluna ${i + 1} na mesma linha`).toBeLessThanOrEqual(1);
-          expect(topos[i]!.x, `coluna ${i + 1} à direita da ${i}`).toBeGreaterThanOrEqual(topos[i - 1]!.x + pasta.width - 1);
-        }
-
-        // Todos os valores em monoespaçado (inclusive os que no mobile são sans), "— R$" inline.
-        for (const rotulo of ["Pasta", "Despachante", "Fornecedor", "Cia. aérea", "Nº AWB", "Local de entrega", "Compra (PO)", "Embarque"]) {
-          const valor = celula(page, id, rotulo).locator("span").nth(1);
-          expect(await valor.evaluate((el) => getComputedStyle(el).fontFamily), rotulo).toMatch(/mono/i);
-        }
-        await expect(celula(page, id, "Transportadora")).toContainText("Jadlog Logística — R$ 1.234,50");
-        const previsao = celula(page, id, "Previsão entrega").locator("span").nth(1);
-        expect(await previsao.evaluate((el) => ({ cor: getComputedStyle(el).color, peso: getComputedStyle(el).fontWeight }))).toEqual({
-          cor: "rgb(20, 36, 43)", // --color-ink, sem o destaque azul do mobile
-          peso: "400",
-        });
-
-        // Nº do processo desktop: um único span (sem <wbr>) com o texto original.
-        await expect(celula(page, id, "Nº do processo").locator("span.lg\\:inline")).toHaveText(ROBUSTO.numeroProcesso);
-        expect(await celula(page, id, "Nº do processo").locator("span.lg\\:hidden").evaluate((el) => getComputedStyle(el).display)).toBe("none");
-
-        // Formulário de atualização em fileira, como sempre.
+        // Dados que a tela garante: transportadora com o valor, Nº do processo, previsão destacada, formulário em fileira.
+        await expect(page.locator("#painel-transportadora")).toHaveText("Jadlog Logística · R$ 1.234,50");
+        await expect(page.locator("#painel-numero-processo")).toHaveText(ROBUSTO.numeroProcesso);
+        expect(await page.locator("#painel-previsao-entrega").evaluate((el) => getComputedStyle(el).color)).toBe("rgb(11, 57, 86)");
         const form = page.locator(`#form-nova-atualizacao-${id}`);
         expect(await form.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("row");
         const data = await box(page, `#form-nova-atualizacao-${id} input >> nth=0`);
         expect(Math.round(data.width)).toBe(140);
         expect(data.height).toBeLessThan(40);
+
+        await page.keyboard.press("Escape");
+        await expect(barra).toHaveCount(0);
+        await expect(page.locator(`#btn-linha-processo-${id}`)).toBeFocused();
+
+        // Clique duplo na ponta esquerda da linha: o 2º clique cai no fundo escuro e NÃO fecha a barra.
+        const botao = await box(page, `#btn-linha-processo-${id}`);
+        await page.mouse.dblclick(botao.x + 20, botao.y + botao.height / 2);
+        await page.waitForTimeout(200);
+        await expect(barra).toBeVisible();
+        await page.mouse.click(10, 10); // clique simples no fundo: fecha
+        await expect(barra).toHaveCount(0);
       });
 
-      test("lixeira do cabeçalho do card continua pedindo confirmação e 'Editar processo' abre o formulário", async ({ page }) => {
+      test("lixeira da linha continua pedindo confirmação (sem abrir a barra) e 'Editar processo' da barra abre o formulário", async ({ page }) => {
         const id = ids!.robusto;
         await page.locator(`#btn-delete-processo-${id}`).click();
         await expect(page.locator("#confirm-dialog-overlay")).toBeVisible();
         await page.locator("#btn-confirm-dialog-cancel").click();
         await expect(page.locator("#confirm-dialog-overlay")).toHaveCount(0);
 
-        await page.locator(`#processo-row-${id} > button`).click();
-        await page.locator(`#btn-edit-processo-${id}`).click();
+        await expect(page.locator("[data-testid='processo-painel']")).toHaveCount(0);
+
+        await page.locator(`#btn-linha-processo-${id}`).click();
+        await page.locator("#btn-painel-editar").click();
         await expect(page.locator("#processo-form-modal-overlay")).toBeVisible();
         await page.keyboard.press("Escape");
         await expect(page.locator("#processo-form-modal-overlay")).toHaveCount(0);
+        await expect(page.locator(`#processo-painel-${id}`)).toBeVisible(); // o 1º Esc fecha só o formulário
+        await page.keyboard.press("Escape");
+        await expect(page.locator(`#processo-painel-${id}`)).toHaveCount(0);
       });
     });
   }

@@ -781,3 +781,111 @@ describe("X do painel e X do formulário compartilham as classes", () => {
     expect(cls).toContain("pointer-events-auto");
   });
 });
+
+describe("somente leitura (consultor e conta só-leitura)", () => {
+  const completo = () =>
+    proc({
+      datas: { dataCompraPO: "05/08" },
+      atualizacoes: [
+        { data: "31/08", texto: "Carga embarcada." },
+        { data: "", texto: "Cliente avisado por telefone." },
+      ],
+    });
+
+  function leitura(p: Processo, handlers: Record<string, (...a: unknown[]) => void> = {}) {
+    return montar(
+      defineComponent({
+        setup: () => () => h(ProcessoPainel, { processo: p, readonly: true, onClose: handlers.close }),
+      }),
+    );
+  }
+
+  it("no topo só o Fechar: sem Mover e sem Editar", () => {
+    leitura(completo());
+    expect([...document.querySelectorAll("#painel-acoes button")].map((b) => b.id)).toEqual(["btn-painel-fechar"]);
+    expect(document.querySelector("#btn-mover-painel-p1")).toBeNull();
+    expect(document.querySelector("#btn-painel-editar")).toBeNull();
+  });
+
+  it("sem o rodapé 'Excluir processo': os blocos são os de sempre, menos o rodapé", () => {
+    leitura(completo());
+    expect(document.querySelector("#painel-bloco-rodape")).toBeNull();
+    expect(document.querySelector("#btn-painel-excluir")).toBeNull();
+    const ids = [...document.querySelector("#painel-corpo")!.children].map((c) => c.id.replace("painel-bloco-", ""));
+    expect(ids).toEqual(BLOCOS_PAINEL.filter((b) => b !== "rodape"));
+    expect(texto(document.body)).not.toContain("Excluir");
+  });
+
+  it("atualizações e pendências continuam visíveis; sem formulário nem botões de adicionar, editar e excluir", () => {
+    leitura(completo());
+    const bloco = document.querySelector("#painel-bloco-atualizacoes")!;
+    expect([...bloco.querySelectorAll("ol > li")]).toHaveLength(2);
+    expect(texto(bloco)).toContain("Carga embarcada.");
+    expect(texto(bloco)).toContain("Cliente avisado por telefone.");
+    expect(bloco.querySelectorAll("form, input, textarea, button")).toHaveLength(0);
+    expect([...document.querySelectorAll("#painel-pendencias li")].map((l) => texto(l))).toEqual([
+      "Enviar laudo",
+      "Ligar para a clínica",
+    ]);
+  });
+
+  it("o ÚNICO controle da barra inteira é o Fechar (nenhum caminho de escrita)", () => {
+    leitura(completo());
+    const controles = [
+      ...document.querySelectorAll("[data-testid='processo-painel'] :is(button, input, textarea, select, form, a[href])"),
+    ];
+    expect(controles.map((c) => c.id)).toEqual(["btn-painel-fechar"]);
+  });
+
+  it("sem atualizações: só o texto de vazio", () => {
+    leitura(proc({ atualizacoes: [] }));
+    const bloco = document.querySelector("#painel-bloco-atualizacoes")!;
+    expect(texto(bloco)).toContain("Nenhuma atualização ainda.");
+    expect(bloco.querySelectorAll("form, input, button")).toHaveLength(0);
+  });
+
+  it("o conteúdo é o MESMO do editor (cabeçalho e seções, fora o rodapé e os controles)", () => {
+    const retrato = () => [
+      ...["cabecalho", "pessoas", "envio", "entrega", "numero-processo", "datas", "pendencias"].map((b) =>
+        texto(document.querySelector(`#painel-bloco-${b}`)),
+      ),
+      ...[...document.querySelectorAll("#painel-bloco-atualizacoes ol > li")].map((li) => texto(li)),
+    ];
+    painel(completo());
+    const doEditor = retrato();
+    while (montados.length) {
+      const m = montados.pop()!;
+      m.unmount();
+      m.el.remove();
+    }
+    document.body.innerHTML = "";
+    leitura(completo());
+    expect(retrato()).toEqual(doEditor);
+  });
+
+  it("o espaço reservado aos ícones encolhe: só o Fechar (52px; 44px em lg+); com os 3 botões continua o de sempre", () => {
+    leitura(proc());
+    const linha = document.querySelector("#painel-linha-cima")!;
+    expect(linha.className).toContain("pr-[52px]");
+    expect(linha.className).toContain("lg:pr-[44px]");
+    expect(linha.className).not.toContain("pr-[156px]");
+    document.body.innerHTML = "";
+    leitura(proc({ pasta: "", numeroPo: undefined, statusPagamento: undefined })); // sem a linha de cima: quem reserva é o nome
+    expect(document.querySelector("#painel-linha-cima")).toBeNull();
+    expect(document.querySelector("#painel-titulo")!.className).toContain("pr-[52px]");
+    document.body.innerHTML = "";
+    painel(proc());
+    expect(document.querySelector("#painel-linha-cima")!.className).toContain("pr-[156px]");
+    expect(document.querySelector("#painel-linha-cima")!.className).toContain("lg:pr-[132px]");
+  });
+
+  it("fechar continua funcionando: X, Esc e clique no fundo", async () => {
+    const close = vi.fn();
+    leitura(completo(), { close });
+    await nextTick();
+    document.querySelector<HTMLButtonElement>("#btn-painel-fechar")!.click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    document.querySelector<HTMLElement>("#processo-painel-overlay")!.click();
+    expect(close).toHaveBeenCalledTimes(3);
+  });
+});
