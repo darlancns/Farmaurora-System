@@ -55,6 +55,11 @@ describe("migration dos documentos do processo: arquivo e cabeçalho", () => {
   it("o cabeçalho diz que JÁ FOI APLICADA em 01/12/2026 e que NÃO se reaplica, com o backup, o ensaio e a conferência", () => {
     const linhas = bruto.split(/\r?\n/);
     expect(linhas[0]).toBe("-- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 01/12/2026; NÃO REAPLICAR.");
+    // A 2ª linha, exata: o horário da aplicação é o de Brasília.
+    expect(linhas[1]).toBe(
+      "-- (Aplicada por volta das 16h, horário de Brasília, com o SQL deste arquivo, após conferência, backup em backups.follow_up_bkp_20261201_1605,",
+    );
+    expect(bruto).not.toMatch(/16h10|16:10/);
     // O cabeçalho num texto só, sem o "--" e as quebras de linha.
     const texto = comentarios.replace(/^--\s?/gm, "").replace(/\s+/g, " ");
     expect(texto).toContain("backup em backups.follow_up_bkp_20261201_1605");

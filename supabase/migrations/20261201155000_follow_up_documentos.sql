@@ -1,5 +1,5 @@
 -- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 01/12/2026; NÃO REAPLICAR.
--- (Aplicada por volta das 16h10, com o SQL deste arquivo, após conferência, backup em backups.follow_up_bkp_20261201_1605,
+-- (Aplicada por volta das 16h, horário de Brasília, com o SQL deste arquivo, após conferência, backup em backups.follow_up_bkp_20261201_1605,
 -- ensaio com desfazer e conferência pós-aplicação: tabela vazia, 13 colunas, 6 constraints, RLS ligado sem policies, anon e
 -- authenticated sem acesso; bucket processos-documentos privado, 26214400 bytes, sem restrição de tipo e sem policy em
 -- storage.objects. O arquivo existe para o repositório ficar fiel ao banco: é idempotente, mas não há motivo para rodá-lo de
