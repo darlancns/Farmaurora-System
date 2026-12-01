@@ -37,8 +37,11 @@ const props = withDefaults(
     contagemPasta?: ContagemPorPasta;
     // A mudança de coluna deste processo está gravando (o menu some e aparece "Movendo…").
     movendo?: boolean;
+    // Somente leitura (consultor e conta só-leitura; a mesma regra das listas, !canWrite("processos")): sem Mover,
+    // Editar, "Excluir processo" nem adicionar/editar/excluir atualizações. Quem barra a escrita de fato é o servidor.
+    readonly?: boolean;
   }>(),
-  { contagemPasta: () => new Map(), movendo: false },
+  { contagemPasta: () => new Map(), movendo: false, readonly: false },
 );
 
 const emit = defineEmits<{
@@ -136,9 +139,9 @@ function confirmDelete(): void {
 
 // Botões só de ícone do topo: 44x44 abaixo de lg (alvo de toque) e 36x36 em lg+, borda hairline, raio 8.
 const BOTAO_ICONE = `pointer-events-auto ${BOTAO_ICONE_CLASS}`;
-// Espaço que os 3 ícones ocupam à direita (3×44 + 2×8 abaixo de lg; 3×36 + 2×8 em lg+) mais respiro: o texto da mesma
-// linha não passa por baixo deles.
-const RESERVA_ICONES = "pr-[156px] lg:pr-[132px]";
+// Espaço que os ícones ocupam à direita mais 8px de respiro: o texto da mesma linha não passa por baixo deles. São 3
+// (3×44 + 2×8 abaixo de lg; 3×36 + 2×8 em lg+); em somente leitura fica só o Fechar (44 abaixo de lg; 36 em lg+).
+const reservaIcones = computed(() => (props.readonly ? "pr-[52px] lg:pr-[44px]" : "pr-[156px] lg:pr-[132px]"));
 
 function caminhos(chave: ChaveIconePainel): string[] {
   return ICONES_PROCESSO[chave];
@@ -168,15 +171,17 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
       @keydown="onKeydown"
     >
       <!-- Ações do topo: [Mover para…][Editar processo][Fechar], só ícones. Ficam num contêiner STICKY de altura zero (filho
-           direto do painel, então ele acompanha a rolagem inteira): os 3 botões continuam visíveis ao rolar, sem fixar o
+           direto do painel, então ele acompanha a rolagem inteira): os botões continuam visíveis ao rolar, sem fixar o
            cabeçalho (com 8–10 medicamentos ele ocuparia a tela). Visualmente ficam sobre a primeira linha do cabeçalho, no
-           canto direito (que reserva o espaço: RESERVA_ICONES). Vêm primeiro no DOM: o Tab começa por eles. O contêiner não
+           canto direito (que reserva o espaço: reservaIcones). Vêm primeiro no DOM: o Tab começa por eles. Em somente
+           leitura só existe o Fechar. O contêiner não
            captura o mouse (pointer-events-none) para não cobrir o texto do cabeçalho; os filhos diretos (o menu Mover e os
            botões) o recebem de volta (`[&>*]:pointer-events-auto`). -->
       <div id="painel-acoes" class="pointer-events-none sticky top-0 z-20 h-0 shrink-0">
         <div class="flex items-start justify-end gap-2 px-4 pt-[18px] sm:px-6 [&>*]:pointer-events-auto">
-          <ProcessoMoverMenu :processo="processo" :movendo="movendo" @mover="(para) => emit('mover', processo, para)" />
+          <ProcessoMoverMenu v-if="!readonly" :processo="processo" :movendo="movendo" @mover="(para) => emit('mover', processo, para)" />
           <button
+            v-if="!readonly"
             id="btn-painel-editar"
             type="button"
             title="Editar processo"
@@ -218,7 +223,7 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
           v-if="linhaDeCima"
           id="painel-linha-cima"
           class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 lg:min-h-9"
-          :class="RESERVA_ICONES"
+          :class="reservaIcones"
         >
           <!-- "Compra nacional" vem primeiro e SEM "·": com pasta, PO ou "Ordem N", ocupa a própria linha (basis-full), para
                nenhum separador sobrar numa quebra (no celular a linha tem uns 200px); sozinha, fica ao lado da etiqueta.
@@ -246,7 +251,7 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
         <h2
           id="painel-titulo"
           class="min-w-0 font-display text-[22px] leading-[1.2] font-semibold break-words text-ink"
-          :class="linhaDeCima ? 'mt-2' : ['flex min-h-11 items-center lg:min-h-9', RESERVA_ICONES]"
+          :class="linhaDeCima ? 'mt-2' : ['flex min-h-11 items-center lg:min-h-9', reservaIcones]"
         >
           {{ processo.paciente }}
         </h2>
@@ -364,11 +369,12 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
       <!-- 8. Atualizações: o componente de sempre (adicionar/editar/excluir com versão), lendo o processo do store, na variante
            "painel" (pílula da data ou "obs.", só os ícones de editar e excluir). -->
       <section id="painel-bloco-atualizacoes" :class="SECAO">
-        <ProcessoAtualizacoes :processo="processo" variante="painel" />
+        <ProcessoAtualizacoes :processo="processo" :readonly="readonly" variante="painel" />
       </section>
 
-      <!-- 9. Excluir processo: canto direito, com a MESMA confirmação da lixeira da Lista. É a última seção. -->
-      <footer id="painel-bloco-rodape" :class="SECAO" class="flex justify-end">
+      <!-- 9. Excluir processo: canto direito, com a MESMA confirmação da lixeira da Lista. É a última seção (não existe em
+           somente leitura). -->
+      <footer v-if="!readonly" id="painel-bloco-rodape" :class="SECAO" class="flex justify-end">
         <button
           id="btn-painel-excluir"
           type="button"
@@ -387,7 +393,7 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
     <!-- Teleport pro <body>: o ConfirmDialog (BaseModal, z-900) fica fora do overlay do painel. -->
     <Teleport to="body">
       <ConfirmDialog
-        v-if="showDeleteConfirm"
+        v-if="showDeleteConfirm && !readonly"
         title="Excluir processo"
         :message="deleteConfirmMessage"
         confirm-label="Sim, excluir"
