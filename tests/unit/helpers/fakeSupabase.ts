@@ -237,6 +237,12 @@ class Consulta implements PromiseLike<Resultado> {
     this.filtros.push((r) => (r[col] ?? null) === valor);
     return this;
   }
+  // not("coluna", "is", null): o NOT IS NULL do PostgREST (a única forma de `not` que os testes usam).
+  not(col: string, operador: "is", valor: null): this {
+    if (operador !== "is" || valor !== null) throw new Error("FakeSupabase.not só entende not(col, 'is', null)");
+    this.filtros.push((r) => (r[col] ?? null) !== null);
+    return this;
+  }
   order(col: string, opts?: { ascending?: boolean }): this {
     this.ordens.push({ col, asc: opts?.ascending ?? true });
     return this;
