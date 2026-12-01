@@ -16,6 +16,24 @@
 -- Segurança: EXECUTE só para service_role (revogado de public/anon/authenticated). Não há outras
 -- tabelas com FK para follow_up (a única constraint da tabela é a chave primária).
 
+-- TRAVA DOS DOCUMENTOS (01/12/2026): esta carga APAGA processos e, pela chave com ON DELETE CASCADE, apagaria também o índice
+-- dos documentos anexados (public.follow_up_documentos), deixando os arquivos órfãos no bucket processos-documentos. Com ao
+-- menos um registro lá (inclusive pendente ou excluído da tela), o script PARA aqui. Sem a tabela, ou com ela vazia, segue.
+-- No SQL Editor o erro interrompe o restante do script; no psql, rode com -v ON_ERROR_STOP=1.
+-- A trava roda quando ESTE ARQUIVO é executado. Uma função desta carga que JÁ exista no banco não passa por ela: apague-a.
+do $trava$
+declare
+  v_ha_documento boolean;
+begin
+  if to_regclass('public.follow_up_documentos') is not null then
+    execute 'select exists (select 1 from public.follow_up_documentos)' into v_ha_documento;
+    if v_ha_documento then
+      raise exception 'CARGA ABORTADA (carga-follow-up-2026-11.sql): a tabela public.follow_up_documentos tem documentos. Apagar processos apagaria o índice deles em cascata e os arquivos ficariam órfãos no Storage. Trate os documentos antes de rodar esta carga.';
+    end if;
+  end if;
+end
+$trava$;
+
 create or replace function public.carga_follow_up_2026_11(
   p_rows jsonb,
   p_esperado_atual integer,
