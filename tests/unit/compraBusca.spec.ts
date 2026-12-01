@@ -25,6 +25,7 @@ function compra(extra: Partial<CompraBusca> = {}): CompraBusca {
     sequencia: 1,
     cancelada: false,
     numeroOrdens: 1,
+    moeda: "USD",
     atualizadoEm: "2026-11-19T12:00:00.000Z",
     paciente: "",
     processoNumero: "",
@@ -208,6 +209,48 @@ describe("os campos pesquisáveis", () => {
     const c = compra({ id: "cmp_zebrante", atualizadoEm: "2031-05-05T00:00:00.000Z", anoMes: "2031-05", numeroOrdens: 7 });
     expect(camposPesquisaveisDaCompra(c)).toEqual([]);
     for (const texto of ["zebrante", "cmp", "2031", "7"]) expect(compraCasaBusca(c, texto), texto).toBe(false);
+  });
+});
+
+// ── A moeda ───────────────────────────────────────────────────────────────────────────────────────
+
+describe("a moeda: só o euro ganha palavra", () => {
+  const BASE: Record<string, CompraBusca> = {
+    dolar: compra({ sequencia: 1, paciente: "PACIENTE TESTE UM" }),
+    euro: compra({ sequencia: 2, moeda: "EUR", paciente: "PACIENTE TESTE DOIS" }),
+    euroCancelada: compra({ sequencia: 3, moeda: "EUR", cancelada: true }),
+  };
+
+  it.each(["eur", "euro", "euros", "EUR", "Euros", "  euro  ", "éuro"])("%j acha as compras em euro (inclusive a cancelada) e não a de dólar", (texto) => {
+    expect(achados(BASE, texto)).toEqual(["euro", "euroCancelada"]);
+  });
+
+  it("vale junto com outras palavras (todas precisam casar)", () => {
+    expect(achados(BASE, "euro dois")).toEqual(["euro"]);
+    expect(achados(BASE, "euro um")).toEqual([]);
+    expect(achados(BASE, "cancelada euro")).toEqual(["euroCancelada"]);
+  });
+
+  it.each(["dolar", "dólar", "dolares", "US$", "us$", "usd", "USD"])("%j NÃO ganha sinônimo: não acha compra nenhuma só pela moeda", (texto) => {
+    expect(achados(BASE, texto)).toEqual([]);
+  });
+
+  it("como antes, 'dolar' e 'US$' acham quem tem isso ESCRITO num campo", () => {
+    const escrita = { comTexto: compra({ observacoes: "pagar em dólar, US$ combinado" }), semTexto: compra() };
+    for (const texto of ["dolar", "dólar", "US$"]) expect(achados(escrita, texto), texto).toEqual(["comTexto"]);
+  });
+
+  it("'€' sozinho é pontuação: continua mostrando todas", () => {
+    for (const texto of ["€", " € ", "€ -"]) expect(achados(BASE, texto), texto).toEqual(Object.keys(BASE));
+  });
+
+  it("a busca por trecho continua valendo: 'euro' também acha quem tem essas letras num campo, mesmo em dólar", () => {
+    expect(compraCasaBusca(compra({ itens: [item("X", "EUROFARMA TESTE")] }), "euro")).toBe(true);
+  });
+
+  it("os campos pesquisáveis: o euro entra como 'euros' e o dólar não entra", () => {
+    expect(camposPesquisaveisDaCompra(compra({ moeda: "EUR" }))).toEqual(["euros"]);
+    expect(camposPesquisaveisDaCompra(compra({ moeda: "USD" }))).toEqual([]);
   });
 });
 

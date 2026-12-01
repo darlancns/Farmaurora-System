@@ -222,10 +222,10 @@ export function montarCompraDaLista(row: CompraListaRow, itens: readonly ItemLis
 
 // ── A base da busca ──────────────────────────────────────────────────────────────────────────────────────────────
 // Só as colunas do que se pesquisa ou se mostra no resultado (CompraBusca): nada de valores, frete, pagamento, termo, documentos,
-// quantidade, temperatura, empresa, auditoria nem ids de Cadastro.
+// quantidade, temperatura, empresa, auditoria nem ids de Cadastro. A moeda vem (sem valor nenhum), para "euro" achar as compras em euro.
 
 export const COLUNAS_BUSCA_COMPRA =
-  "id, ano_mes, sequencia, cancelada, numero_ordens, updated_at, paciente, processo_numero, compra_particular, medico, local_aplicacao, entrega, contatos, pendencias, observacoes, consultor, responsavel, despachante, fornecedor, envio, cia, recorrente, isencao";
+  "id, ano_mes, sequencia, cancelada, numero_ordens, moeda, updated_at, paciente, processo_numero, compra_particular, medico, local_aplicacao, entrega, contatos, pendencias, observacoes, consultor, responsavel, despachante, fornecedor, envio, cia, recorrente, isencao";
 export const COLUNAS_BUSCA_ITEM = "id, compra_id, posicao, medicamento, laboratorio, brand";
 
 export type CompraBuscaRow = Pick<
@@ -235,6 +235,7 @@ export type CompraBuscaRow = Pick<
   | "sequencia"
   | "cancelada"
   | "numero_ordens"
+  | "moeda"
   | "updated_at"
   | "paciente"
   | "processo_numero"
@@ -267,6 +268,7 @@ export function montarCompraBusca(row: CompraBuscaRow, itens: readonly ItemBusca
     sequencia: row.sequencia,
     cancelada: row.cancelada === true,
     numeroOrdens: numeroOrdensDe(row.numero_ordens),
+    moeda: moedaDe(row.moeda),
     updatedAt: instanteIso(row.updated_at),
     paciente: texto(row.paciente),
     processoNumero: texto(row.processo_numero),

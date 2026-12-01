@@ -1,3 +1,4 @@
+import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../constants/compra";
 import type { Compra, CompraBusca, ItemCompra } from "../types/compra";
 import { rotuloDoBrand } from "./compraResumo";
 
@@ -16,6 +17,7 @@ export type CompraParaBuscaEntrada = Pick<
   | "sequencia"
   | "cancelada"
   | "numeroOrdens"
+  | "moeda"
   | "updatedAt"
   | "paciente"
   | "processoNumero"
@@ -46,6 +48,8 @@ export function compraParaBusca(compra: CompraParaBuscaEntrada): CompraBusca {
     sequencia: compra.sequencia,
     cancelada: compra.cancelada === true,
     numeroOrdens: compra.numeroOrdens,
+    // Compra lida sem o campo (ou com uma moeda desconhecida): dólar, como no resumo.
+    moeda: isMoedaCompra(compra.moeda) ? compra.moeda : COMPRA_MOEDA_PADRAO,
     atualizadoEm: compra.updatedAt,
     paciente: compra.paciente,
     processoNumero: compra.processoNumero,

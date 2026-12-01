@@ -238,6 +238,31 @@ describe("atualização local, em qualquer mês", () => {
     expect(numeros(b.resultados.value)).toEqual([1]);
   });
 
+  // A busca guarda o texto pesquisável por OBJETO: se a troca alterasse o objeto no lugar, "euro" continuaria com o texto de antes.
+  it("trocar a MOEDA e salvar reflete na busca na hora, na ida e na volta (a compra vira um objeto novo)", async () => {
+    const { s, b } = await carregada([compra(1), compra(2)], "paciente");
+    expect(numeros(b.resultados.value)).toEqual([2, 1]); // o texto pesquisável das duas já foi calculado, com a moeda de antes
+    await b.definirTexto("euro");
+    expect(numeros(b.resultados.value)).toEqual([]);
+    const antes = b.base.value!.find((c) => c.sequencia === 1)!;
+    b.aplicarCompra(completa(1, { moeda: "EUR" }));
+    expect(numeros(b.resultados.value)).toEqual([1]);
+    const emEuro = b.base.value!.find((c) => c.sequencia === 1)!;
+    expect(emEuro).not.toBe(antes);
+    expect([antes.moeda, emEuro.moeda]).toEqual(["USD", "EUR"]); // o objeto de antes não foi tocado
+    b.aplicarCompra(completa(1, { moeda: "USD" }));
+    expect(numeros(b.resultados.value)).toEqual([]);
+    expect(s.chamadas()).toBe(1); // sem baixar a base de novo
+  });
+
+  it("a releitura traz a moeda trocada por outra pessoa", async () => {
+    const { s, b } = await carregada([compra(1), compra(2)], "euro");
+    expect(numeros(b.resultados.value)).toEqual([]);
+    s.mudar([compra(1), compra(2, { moeda: "EUR" })]);
+    await b.atualizar();
+    expect(numeros(b.resultados.value)).toEqual([2]);
+  });
+
   it("criada (ou duplicada) entra; cancelada vira 'cancelada'; os itens e o brand entram como na rota", async () => {
     const { b } = await carregada([compra(1)]);
     b.aplicarCompra(completa(9, { anoMes: "2026-10", itens: [itemDeTeste(1, { medicamento: "MEDICAMENTO NOVO TESTE", brand: "referencia" })] }));

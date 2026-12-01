@@ -27,8 +27,8 @@ const { montarCompra, montarCompraBusca, COLUNAS_BUSCA_COMPRA, COLUNAS_BUSCA_ITE
 // Escritas por extenso e conferidas contra a resposta de verdade (o vue-tsc não olha tests/: a garantia é a execução).
 const ESPERADAS_DA_COMPRA = [
   "anoMes", "atualizadoEm", "cancelada", "cia", "compraParticular", "consultor", "contatos", "despachante", "entrega", "envio", "fornecedor",
-  "id", "isencao", "itens", "localAplicacao", "medico", "numeroOrdens", "observacoes", "paciente", "pendencias", "processoNumero", "recorrente",
-  "responsavel", "sequencia",
+  "id", "isencao", "itens", "localAplicacao", "medico", "moeda", "numeroOrdens", "observacoes", "paciente", "pendencias", "processoNumero",
+  "recorrente", "responsavel", "sequencia",
 ];
 const ESPERADAS_DO_ITEM = ["brand", "laboratorio", "medicamento"];
 
@@ -76,6 +76,7 @@ function linhaDeCompra(id: string, extra: Linha = {}): Linha {
     frete_real: "65432.10",
     empresa: "MAINZFARMA",
     numero_ordens: 2,
+    moeda: "EUR",
     paciente: "PACIENTE TESTE",
     processo_numero: "PROCESSO TESTE 123",
     medico: "MEDICO TESTE",
@@ -178,11 +179,11 @@ describe("o formato da resposta: só as chaves permitidas", () => {
     );
   });
 
-  it("o corpo é { compras }, cada compra tem EXATAMENTE as 24 chaves e cada item EXATAMENTE as 3", async () => {
+  it("o corpo é { compras }, cada compra tem EXATAMENTE as 25 chaves e cada item EXATAMENTE as 3", async () => {
     const { status, corpo } = await buscar();
     expect(status).toBe(200);
     expect(Object.keys(corpo)).toEqual(["compras"]);
-    expect(ESPERADAS_DA_COMPRA).toHaveLength(24);
+    expect(ESPERADAS_DA_COMPRA).toHaveLength(25);
     expect(corpo.compras).toHaveLength(2);
     for (const c of corpo.compras) {
       expect(Object.keys(c).sort()).toEqual(ESPERADAS_DA_COMPRA);
@@ -205,6 +206,7 @@ describe("o formato da resposta: só as chaves permitidas", () => {
       sequencia: 1,
       cancelada: false,
       numeroOrdens: 2,
+      moeda: "EUR",
       atualizadoEm: "2026-11-19T12:00:00.000Z",
       paciente: "PACIENTE TESTE",
       processoNumero: "PROCESSO TESTE 123",
@@ -234,7 +236,7 @@ describe("o formato da resposta: só as chaves permitidas", () => {
     await buscar();
     expect(fake.selects.map((s) => `${s.tabela}: ${s.colunas}`).sort()).toEqual([`compra_itens: ${COLUNAS_BUSCA_ITEM}`, `compras: ${COLUNAS_BUSCA_COMPRA}`]);
     expect(COLUNAS_BUSCA_COMPRA).toBe(
-      "id, ano_mes, sequencia, cancelada, numero_ordens, updated_at, paciente, processo_numero, compra_particular, medico, local_aplicacao, entrega, contatos, pendencias, observacoes, consultor, responsavel, despachante, fornecedor, envio, cia, recorrente, isencao",
+      "id, ano_mes, sequencia, cancelada, numero_ordens, moeda, updated_at, paciente, processo_numero, compra_particular, medico, local_aplicacao, entrega, contatos, pendencias, observacoes, consultor, responsavel, despachante, fornecedor, envio, cia, recorrente, isencao",
     );
     expect(COLUNAS_BUSCA_ITEM).toBe("id, compra_id, posicao, medicamento, laboratorio, brand");
     expect(fake.chamadas.filter((c) => c.op !== "select")).toEqual([]);
@@ -377,6 +379,9 @@ describe("o servidor (linhas do banco) e o cliente (a Compra salva) produzem a M
     ["tudo preenchido, itens fora de ordem", {}, [linhaDeItem("itm_2", "cmp_a", 2, { brand: "bioequivalente" }), linhaDeItem("itm_1", "cmp_a", 1)]],
     ["nulos, brand desconhecido, ordens como texto", { pendencias: null, paciente: null, fornecedor: null, numero_ordens: "3", cancelada: true }, [linhaDeItem("itm_1", "cmp_a", 1, { brand: "lixo", laboratorio: null })]],
     ["particular, sem itens, versão no formato do Postgres", { compra_particular: true, processo_numero: "", updated_at: "2026-11-20T09:30:00.123+00:00" }, []],
+    ["em dólar", { moeda: "USD" }, []],
+    ["sem a moeda", { moeda: undefined }, []],
+    ["moeda desconhecida", { moeda: "GBP" }, []],
   ];
 
   it.each(casos)("%s", (_nome, extra, itens) => {
@@ -386,6 +391,21 @@ describe("o servidor (linhas do banco) e o cliente (a Compra salva) produzem a M
     const doCliente = compraParaBusca(montarCompra(row, linhas));
     expect(doServidor).toEqual(doCliente);
     expect(Object.keys(doServidor)).toEqual(Object.keys(doCliente));
+  });
+
+  it.each<[unknown, string]>([
+    ["EUR", "EUR"],
+    ["USD", "USD"],
+    [null, "USD"],
+    [undefined, "USD"],
+    ["eur", "USD"],
+    ["GBP", "USD"],
+  ])("moeda %j no banco → %s na base da busca, pelos dois caminhos", (noBanco, esperada) => {
+    const row = linhaDeCompra("cmp_a", { moeda: noBanco }) as unknown as Parameters<typeof montarCompra>[0];
+    expect(montarCompraBusca(row, []).moeda).toBe(esperada);
+    expect(compraParaBusca(montarCompra(row, [])).moeda).toBe(esperada);
+    // O cliente com uma Compra sem o campo (resposta antiga) também cai em dólar.
+    expect(compraParaBusca({ ...montarCompra(row, []), moeda: noBanco as never }).moeda).toBe(esperada);
   });
 
   it("pelo caminho inteiro: criar e salvar no store, ler pela busca e converter a compra que o salvamento devolveu", async () => {

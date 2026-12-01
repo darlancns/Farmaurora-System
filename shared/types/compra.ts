@@ -132,7 +132,8 @@ export interface ListaCompras {
 // ── A base da busca (GET /api/compras/busca) ──────────────────────────────────────────────────────────────────
 // A busca vale em TODOS os meses e o filtro é feito no navegador: o servidor manda cada compra só com o que se PESQUISA ou se mostra no
 // resultado. Esta é a lista FECHADA de chaves (um teste a trava): valores, frete, pagamento, termo, documentos, quantidade, temperatura,
-// empresa, auditoria (quem criou ou mexeu) e ids de Cadastro NÃO entram. Quem monta é `compraParaBusca` (shared/utils/compraParaBusca.ts).
+// empresa, auditoria (quem criou ou mexeu) e ids de Cadastro NÃO entram. A moeda entra (só ela, sem valor nenhum), para "euro" achar as
+// compras em euro. Quem monta é `compraParaBusca` (shared/utils/compraParaBusca.ts).
 
 /** Um medicamento na base da busca: só os três textos pesquisáveis. */
 export interface ItemCompraBusca {
@@ -149,6 +150,8 @@ export interface CompraBusca {
   sequencia: number;
   cancelada: boolean;
   numeroOrdens: number;
+  /** A moeda da compra: só serve à busca (o resultado não a mostra). */
+  moeda: Moeda;
   /** A versão (updated_at, ISO UTC). NÃO serve de chave de cache: o rename de consultor muda a compra sem mudá-la. */
   atualizadoEm: string;
   paciente: string;
