@@ -77,6 +77,8 @@ export const TEXTOS_RESUMO = {
   fornecedor: "Fornecedor",
   cnpj: "CNPJ",
   temperatura: "Temperatura",
+  // Depois de CADA valor de uma compra em euro ("€ 8,83 Euros", fixo também no singular). O dólar não leva palavra nenhuma.
+  sufixoEuro: "Euros",
 
   // pagamento
   pagamento: "Pagamento",

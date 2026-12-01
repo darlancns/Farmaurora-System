@@ -1,3 +1,4 @@
+import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../constants/compra";
 import { BLOCOS_DA_COMPRA, TEXTOS_RESUMO as T, type BlocoDaCompra } from "../constants/compraResumo";
 import { MOEDA_SIMBOLO } from "../constants/pagamentos";
 import { isBrandMedicamento, MODAL_COURIER_SIMPLES, ROTULOS_BRAND_MEDICAMENTO } from "../constants/processos";
@@ -11,6 +12,7 @@ import type {
   ModoResumo,
   ValorOpcionalResumo,
 } from "../types/compraResumo";
+import type { Moeda } from "../types/Pagamento";
 import { chaveCadastro } from "./cadastroNome";
 import { formatarValorMonetario } from "./formatarMoeda";
 
@@ -41,10 +43,14 @@ export function nomeDoMes(mes: number): string {
   return Number.isInteger(mes) && mes >= 1 && mes <= 12 ? (T.meses[mes - 1] ?? "") : "";
 }
 
-/** "US$ 1.234,56" (símbolo do dólar + o formatador de dinheiro do app); "" quando o valor é vazio (null, undefined ou NaN). */
-export function formatarValorResumo(valor: ValorOpcionalResumo): string {
+/**
+ * "US$ 1.234,56" no dólar e "€ 1.234,56 Euros" no euro (o MESMO número, pelo formatador de dinheiro do app: nada é convertido); "" quando o
+ * valor é vazio (null, undefined ou NaN). Moeda desconhecida sai como dólar.
+ */
+export function formatarValorResumo(valor: ValorOpcionalResumo, moeda: Moeda): string {
   if (typeof valor !== "number" || !Number.isFinite(valor)) return "";
-  return `${MOEDA_SIMBOLO.USD} ${formatarValorMonetario(valor)}`;
+  const numero = formatarValorMonetario(valor);
+  return moeda === "EUR" ? `${MOEDA_SIMBOLO.EUR} ${numero} ${T.sufixoEuro}` : `${MOEDA_SIMBOLO.USD} ${numero}`;
 }
 
 /**
@@ -165,10 +171,11 @@ function linhasDoBlocoMedicamentos(e: CompraResumoEntrada, c: Contexto): LinhaDo
   const ordens = Number.isInteger(e.numeroOrdens) && e.numeroOrdens >= 1 ? String(e.numeroOrdens) : "";
   linhas.push(...linha(c, "ordens", T.ordens, ordens));
 
-  linhas.push(...linha(c, "valor_unitario", T.valorUnitario, juntarPorOrdem(medicamentos.map((m) => formatarValorResumo(m.valorUnitario)))));
-  linhas.push(...linha(c, "valor_real", T.valorReal, juntarPorOrdem(medicamentos.map((m) => formatarValorResumo(m.valorReal)))));
-  linhas.push(...linha(c, "frete", T.frete, formatarValorResumo(e.frete)));
-  linhas.push(...linha(c, "frete_real", T.valorRealFrete, formatarValorResumo(e.freteReal)));
+  const dinheiro = (valor: ValorOpcionalResumo): string => formatarValorResumo(valor, e.moeda);
+  linhas.push(...linha(c, "valor_unitario", T.valorUnitario, juntarPorOrdem(medicamentos.map((m) => dinheiro(m.valorUnitario)))));
+  linhas.push(...linha(c, "valor_real", T.valorReal, juntarPorOrdem(medicamentos.map((m) => dinheiro(m.valorReal)))));
+  linhas.push(...linha(c, "frete", T.frete, dinheiro(e.frete)));
+  linhas.push(...linha(c, "frete_real", T.valorRealFrete, dinheiro(e.freteReal)));
 
   const temperaturas = gruposDeTemperatura(medicamentos);
   if (temperaturas.length === 0) linhas.push(...linha(c, "temperatura", T.temperatura, ""));
@@ -329,6 +336,8 @@ export function compraParaResumoEntrada(compra: Compra, despachanteCadastro: Des
       valorReal: i.valorReal,
     })),
     numeroOrdens: compra.numeroOrdens,
+    // Compra lida sem o campo (ou com uma moeda desconhecida): dólar, como sempre foi.
+    moeda: isMoedaCompra(compra.moeda) ? compra.moeda : COMPRA_MOEDA_PADRAO,
     frete: compra.frete,
     freteReal: compra.freteReal,
     envio: compra.envio,

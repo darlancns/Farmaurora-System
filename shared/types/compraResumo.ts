@@ -1,12 +1,13 @@
 // Entrada do "Resumo da compra": o texto que o operacional copia e cola no WhatsApp (shared/utils/compraResumo.ts).
 //
 // Os campos de texto livre chegam COMO DIGITADOS (a função faz trim e junta espaços repetidos). Os valores em dinheiro são números
-// ("vazio" = null ou undefined) e saem em dólar ("US$ 0,00"). Nada aqui é a Compra do banco: é só o que o resumo precisa.
+// ("vazio" = null ou undefined) e saem na moeda da compra ("US$ 0,00" ou "€ 0,00 Euros"). Nada aqui é a Compra do banco: é só o que o resumo precisa.
 //
 // Nomes com sufixo "Resumo" de propósito: `Medicamento` já é o item de um processo do Follow-Up (shared/types/processo.ts) e
 // `MedicamentoCadastro` é o do Cadastro.
 
 import type { BlocoDaCompra } from "../constants/compraResumo";
+import type { Moeda } from "./Pagamento";
 
 /** Dinheiro opcional: número, ou vazio (null/undefined). NaN também conta como vazio. */
 export type ValorOpcionalResumo = number | null | undefined;
@@ -79,6 +80,8 @@ export interface CompraResumoEntrada {
   readonly medicamentos: readonly MedicamentoResumo[];
   /** Quantas ordens (inteiro de 1 a COMPRA_MAX_ORDENS): só um número. */
   readonly numeroOrdens: number;
+  /** A moeda de todos os valores (os dos medicamentos, o frete e o frete real). */
+  readonly moeda: Moeda;
   readonly frete?: ValorOpcionalResumo;
   readonly freteReal?: ValorOpcionalResumo;
   /** O modal (um de MODAIS_ENVIO) ou "". "Courier Simples" = sem despachante. */

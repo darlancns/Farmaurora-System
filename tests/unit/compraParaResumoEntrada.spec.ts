@@ -65,6 +65,7 @@ describe("compraParaResumoEntrada", () => {
       mes: 11,
       ano: 2026,
       numeroOrdens: 3,
+      moeda: "USD",
       frete: 150,
       freteReal: null,
       envio: "Air Cargo",
@@ -157,6 +158,25 @@ describe("compraParaResumoEntrada", () => {
     expect(texto).toContain("Termo de pagamento posterior: Sim - confirmar");
     expect(texto).toContain("Verificação de documento e validação de assinatura ❌");
     expect(texto).toContain("Consultor: CONSULTOR TESTE");
+  });
+
+  it("a moeda da compra vai para a entrada e para o texto: em euro os mesmos números saem como '€ ... Euros'", () => {
+    const e = compraParaResumoEntrada(compra({ moeda: "EUR" }), DESPACHANTE);
+    expect(e.moeda).toBe("EUR");
+    expect([e.frete, e.medicamentos[0]!.valorUnitario, e.medicamentos[0]!.valorReal]).toEqual([150, 1234.5, 0]); // nada é convertido
+    const texto = montarResumoCompra(e);
+    expect(texto).toContain("Valor Unitário: € 1.234,50 Euros");
+    expect(texto).toContain("Valor Real: € 0,00 Euros");
+    expect(texto).toContain("Frete: € 150,00 Euros");
+    expect(texto).not.toContain("US$");
+  });
+
+  it("compra lida sem a moeda (ou com uma desconhecida) entra como 'USD'", () => {
+    for (const moeda of [undefined, null, "", "eur", "GBP"]) {
+      const e = compraParaResumoEntrada(compra({ moeda: moeda as never }), null);
+      expect(e.moeda, String(moeda)).toBe("USD");
+      expect(montarResumoCompra(e)).toContain("Frete: US$ 150,00");
+    }
   });
 
   it("compra vazia (rascunho recém-criado, sem medicamento): resumo mínimo, sem quebrar", () => {

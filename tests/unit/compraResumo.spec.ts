@@ -39,6 +39,7 @@ function compra(extra: Partial<CompraResumoEntrada> = {}): CompraResumoEntrada {
     ano: 2026,
     medicamentos: [medA],
     numeroOrdens: 2,
+    moeda: "USD",
     frete: 150,
     freteReal: 140.5,
     envio: "Air Cargo",
@@ -69,6 +70,7 @@ function compraQuaseVazia(extra: Partial<CompraResumoEntrada> = {}): CompraResum
     ano: 2026,
     medicamentos: [{ medicamento: "TESTE MED A" }],
     numeroOrdens: 1,
+    moeda: "USD",
     envio: "",
     cia: "",
     fornecedor: "",
@@ -639,6 +641,102 @@ describe("campos vazios são omitidos na cópia", () => {
   });
 });
 
+// ── a moeda da compra ─────────────────────────────────────────────────────────────────────────────────────────
+
+const IDS_DE_DINHEIRO = ["valor_unitario", "valor_real", "frete", "frete_real"];
+
+describe("moeda: euro", () => {
+  const doisEmEuro: MedicamentoResumo[] = [
+    { medicamento: "TESTE MED A", valorUnitario: 8.83, valorReal: 8.5 },
+    { medicamento: "TESTE MED B", valorUnitario: 12.4, valorReal: null },
+  ];
+  const linhasDeDinheiro = (e: CompraResumoEntrada, modoDoResumo: "copia" | "modelo") =>
+    montarResumo(e, modoDoResumo)
+      .flatMap((b) => b.linhas)
+      .filter((l) => IDS_DE_DINHEIRO.includes(l.id));
+
+  it("1 medicamento: as quatro linhas, literais", () => {
+    const e = compra({ moeda: "EUR", medicamentos: [{ ...medA, valorUnitario: 8.83, valorReal: 8.5 }], frete: 1500, freteReal: 140.5 });
+    expect(copia(e)).toContain(
+      ["Ordens: 2", "Valor Unitário: € 8,83 Euros", "Valor Real: € 8,50 Euros", "Frete: € 1.500,00 Euros", "Valor real do Frete: € 140,50 Euros", "Temperatura: 2°C a 8°C"].join("\n"),
+    );
+  });
+
+  it("2 medicamentos: 'Euros' em CADA valor, ' | ' entre eles e '-' sem a palavra no vazio", () => {
+    const linhas = paragrafo(copia(compra({ moeda: "EUR", medicamentos: doisEmEuro })), "Medicamento");
+    expect(linhas).toContain("Valor Unitário: € 8,83 Euros | € 12,40 Euros");
+    expect(linhas).toContain("Valor Real: € 8,50 Euros | -");
+    expect(linhas).toContain("Frete: € 150,00 Euros");
+    expect(linhas).toContain("Valor real do Frete: € 140,50 Euros");
+  });
+
+  it("o vazio no PRIMEIRO medicamento também é só '-'", () => {
+    const meds: MedicamentoResumo[] = [{ medicamento: "TESTE MED A" }, { medicamento: "TESTE MED B", valorUnitario: 12.4 }];
+    expect(copia(compra({ moeda: "EUR", medicamentos: meds }))).toContain("Valor Unitário: - | € 12,40 Euros");
+  });
+
+  it("zero não é vazio: '€ 0,00 Euros'", () => {
+    const linhas = paragrafo(copia(compraQuaseVazia({ moeda: "EUR", medicamentos: [{ medicamento: "TESTE MED A", valorUnitario: 0 }], frete: 0 })), "Medicamento");
+    expect(linhas).toContain("Valor Unitário: € 0,00 Euros");
+    expect(linhas).toContain("Frete: € 0,00 Euros");
+  });
+
+  it("todos vazios: na cópia as linhas somem; no modelo (a tela) ficam vazias, sem símbolo nem 'Euros'", () => {
+    const e = compraQuaseVazia({ moeda: "EUR", medicamentos: [{ medicamento: "TESTE MED A" }, { medicamento: "TESTE MED B" }] });
+    expect(linhasDeDinheiro(e, "copia")).toEqual([]);
+    expect(copia(e)).not.toMatch(/€|Euros/);
+    expect(linhasDeDinheiro(e, "modelo").map((l) => [l.id, l.valor, l.vazio])).toEqual(IDS_DE_DINHEIRO.map((id) => [id, "", true]));
+    expect(resumoParaTexto(montarResumo(e, "modelo"))).not.toMatch(/€|Euros/);
+  });
+
+  it("no modelo (a tela) os valores preenchidos são iguais aos da cópia, com 1 e com 2 medicamentos", () => {
+    for (const medicamentos of [[doisEmEuro[0]!], doisEmEuro]) {
+      const e = compra({ moeda: "EUR", medicamentos });
+      expect(linhasDeDinheiro(e, "modelo")).toEqual(linhasDeDinheiro(e, "copia"));
+      expect(linhasDeDinheiro(e, "modelo")).toHaveLength(4);
+    }
+    expect(linhasDeDinheiro(compra({ moeda: "EUR", medicamentos: doisEmEuro }), "modelo").map((l) => l.valor)).toEqual([
+      "€ 8,83 Euros | € 12,40 Euros",
+      "€ 8,50 Euros | -",
+      "€ 150,00 Euros",
+      "€ 140,50 Euros",
+    ]);
+  });
+
+  it("trocar a moeda muda SÓ as quatro linhas de dinheiro, nos dois modos", () => {
+    for (const modoDoResumo of ["copia", "modelo"] as const) {
+      const linhas = (moeda: "USD" | "EUR") => montarResumo(compra({ moeda, medicamentos: doisEmEuro }), modoDoResumo).flatMap((b) => b.linhas);
+      const dolar = linhas("USD");
+      const euro = linhas("EUR");
+      expect(euro.map((l) => l.id)).toEqual(dolar.map((l) => l.id));
+      expect(euro.filter((l, i) => l.valor !== dolar[i]!.valor).map((l) => l.id), modoDoResumo).toEqual(IDS_DE_DINHEIRO);
+    }
+  });
+});
+
+describe("moeda: o resumo em dólar não mudou", () => {
+  const doisEmDolar: MedicamentoResumo[] = [
+    { medicamento: "TESTE MED A", valorUnitario: 8.83, valorReal: 8.5 },
+    { medicamento: "TESTE MED B", valorUnitario: 12.4, valorReal: null },
+  ];
+
+  it("2 medicamentos: as linhas de dinheiro literais, sem palavra nenhuma depois do valor", () => {
+    const linhas = paragrafo(copia(compra({ medicamentos: doisEmDolar })), "Medicamento").filter((l) => /^(Valor|Frete)/.test(l));
+    expect(linhas).toEqual(["Valor Unitário: US$ 8,83 | US$ 12,40", "Valor Real: US$ 8,50 | -", "Frete: US$ 150,00", "Valor real do Frete: US$ 140,50"]);
+  });
+
+  it("não aparece 'Dólar', 'Dólares', 'Euros' nem '€' em lugar nenhum, nos dois modos", () => {
+    for (const e of [compra(), compra({ medicamentos: doisEmDolar }), compraQuaseVazia(), compraTotalmenteVazia()]) {
+      for (const modoDoResumo of ["copia", "modelo"] as const) expect(resumoParaTexto(montarResumo(e, modoDoResumo))).not.toMatch(/d[óo]lar|euros|€/i);
+    }
+  });
+
+  it("entrada sem a moeda (ou com uma desconhecida) dá o MESMO texto do dólar, byte a byte", () => {
+    const esperado = copia(compra({ medicamentos: doisEmDolar }));
+    for (const moeda of [undefined, "", "GBP", "usd"]) expect(copia(compra({ medicamentos: doisEmDolar, moeda: moeda as never })), String(moeda)).toBe(esperado);
+  });
+});
+
 // ── título ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("título: mês por extenso e número com 2 ou 3 dígitos", () => {
@@ -681,14 +779,33 @@ describe("auxiliares", () => {
   });
 
   it("formatarValorResumo: 'US$ 0,00' com milhar e centavos; vazio, null e NaN dão ''", () => {
-    expect(formatarValorResumo(0)).toBe("US$ 0,00");
-    expect(formatarValorResumo(5)).toBe("US$ 5,00");
-    expect(formatarValorResumo(1234.5)).toBe("US$ 1.234,50");
-    expect(formatarValorResumo(1234567.891)).toBe("US$ 1.234.567,89");
-    expect(formatarValorResumo(null)).toBe("");
-    expect(formatarValorResumo(undefined)).toBe("");
-    expect(formatarValorResumo(Number.NaN)).toBe("");
-    expect(formatarValorResumo(Number.POSITIVE_INFINITY)).toBe("");
+    expect(formatarValorResumo(0, "USD")).toBe("US$ 0,00");
+    expect(formatarValorResumo(5, "USD")).toBe("US$ 5,00");
+    expect(formatarValorResumo(1234.5, "USD")).toBe("US$ 1.234,50");
+    expect(formatarValorResumo(1234567.891, "USD")).toBe("US$ 1.234.567,89");
+    expect(formatarValorResumo(null, "USD")).toBe("");
+    expect(formatarValorResumo(undefined, "USD")).toBe("");
+    expect(formatarValorResumo(Number.NaN, "USD")).toBe("");
+    expect(formatarValorResumo(Number.POSITIVE_INFINITY, "USD")).toBe("");
+  });
+
+  it("formatarValorResumo no euro: '€ 8,83 Euros', o mesmo milhar e decimal do dólar; 'Euros' também no 1; vazio dá '' (sem a palavra)", () => {
+    expect(formatarValorResumo(8.83, "EUR")).toBe("€ 8,83 Euros");
+    expect(formatarValorResumo(0, "EUR")).toBe("€ 0,00 Euros");
+    expect(formatarValorResumo(1, "EUR")).toBe("€ 1,00 Euros");
+    expect(formatarValorResumo(1234567.891, "EUR")).toBe("€ 1.234.567,89 Euros");
+    for (const vazio of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY]) expect(formatarValorResumo(vazio, "EUR"), String(vazio)).toBe("");
+  });
+
+  it("o NÚMERO é o mesmo nas duas moedas (nada é convertido nem arredondado de outro jeito)", () => {
+    for (const valor of [0, 0.01, 0.1 + 0.2, 1, 8.83, 8.835, 999.999, 1000, 1234.5, 999999999999.99]) {
+      const dolar = formatarValorResumo(valor, "USD");
+      expect(formatarValorResumo(valor, "EUR"), String(valor)).toBe(`€ ${dolar.slice("US$ ".length)} Euros`);
+    }
+  });
+
+  it("moeda desconhecida ou ausente sai como dólar", () => {
+    for (const moeda of [undefined, null, "", "eur", "GBP"]) expect(formatarValorResumo(8.83, moeda as never), String(moeda)).toBe("US$ 8,83");
   });
 
   it("juntarPorOrdem: ' | ' na ordem, '-' nos vazios e '' quando todos vazios", () => {
