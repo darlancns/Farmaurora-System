@@ -87,7 +87,7 @@ describe("migration dos documentos: o que ela faz, e só isso", () => {
     passos.forEach((p, i) => expect(p.startsWith(comecos[i]!), `instrução ${i + 1}: ${p.slice(0, 90)}`).toBe(true));
   });
 
-  it("as 12 colunas, com tipo, obrigatoriedade e default exatos", () => {
+  it("as 13 colunas, com tipo, obrigatoriedade e default exatos", () => {
     expect(colunas().map((c) => c.replace(/\s+/g, " "))).toEqual([
       "id uuid not null default gen_random_uuid()",
       "processo_id text not null",
@@ -101,7 +101,19 @@ describe("migration dos documentos: o que ela faz, e só isso", () => {
       "enviado_em timestamptz",
       "excluido_em timestamptz",
       "excluido_por text",
+      "excluido_por_nome text",
     ]);
+  });
+
+  it("quem excluiu é um par (id e nome da conta), os dois opcionais, e o banco não exige que venham juntos", () => {
+    const porNome = (nome: string) => colunas().find((c) => c.split(/\s+/)[0] === nome)!.replace(/\s+/g, " ");
+    for (const coluna of ["excluido_em", "excluido_por", "excluido_por_nome"]) {
+      expect(porNome(coluna), coluna).not.toMatch(/not null|default/);
+    }
+    // Nenhum check cita as colunas da exclusão (nem "vêm juntos").
+    expect(constraints().filter((c) => c.includes("excluido"))).toEqual([]);
+    expect(comentarios).toContain("excluido_por_nome: o nome da conta no momento da exclusão");
+    expect(comentarios).toContain("Os dois ficam NULL enquanto o documento não foi excluído");
   });
 
   it("as constraints, todas com nome: PK, FK em CASCADE para follow_up(id), caminho único e os três checks", () => {
@@ -109,17 +121,22 @@ describe("migration dos documentos: o que ela faz, e só isso", () => {
       "constraint follow_up_documentos_pkey primary key (id)",
       "constraint follow_up_documentos_processo_id_fkey foreign key (processo_id) references public.follow_up (id) on delete cascade",
       "constraint follow_up_documentos_caminho_uq unique (caminho)",
-      "constraint follow_up_documentos_nome_original_tamanho check (char_length(nome_original) between 1 and 255)",
+      "constraint follow_up_documentos_nome_original_len check (char_length(nome_original) between 1 and 255)",
       "constraint follow_up_documentos_caminho_prefixo check (caminho like 'processos/%')",
       "constraint follow_up_documentos_tamanho_positivo check (tamanho > 0)",
     ]);
+    expect(constraints()).toHaveLength(6);
+    expect(bruto).not.toContain("follow_up_documentos_nome_original_tamanho");
   });
 
-  it("um índice só, parcial: processo_id dos documentos NÃO excluídos", () => {
-    expect(passos[1]).toBe(
-      "create index if not exists follow_up_documentos_processo_idx on public.follow_up_documentos (processo_id) where excluido_em is null",
-    );
+  it("um índice só, simples: processo_id SEM filtro (serve à listagem e à cascata da exclusão do processo)", () => {
+    expect(passos[1]).toBe("create index if not exists follow_up_documentos_processo_idx on public.follow_up_documentos (processo_id)");
+    expect(passos[1]).not.toMatch(/\bwhere\b/);
     expect(sql.match(/create (unique )?index/g)).toHaveLength(1);
+    // O cabeçalho explica o índice como ele é, e continua dizendo por que não há índice para pendentes antigos.
+    expect(comentarios).toContain("serve à listagem dos documentos de um processo E à cascata da exclusão do");
+    expect(comentarios).toContain("NÃO há índice para os pendentes antigos");
+    expect(comentarios).not.toMatch(/parcial|lê a tabela/i);
   });
 
   it("RLS ligado e SEM policies; revoke de public, anon, authenticated e service_role; grant só ao service_role", () => {

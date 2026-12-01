@@ -13,7 +13,10 @@
 --                         Sem chave estrangeira, como as demais colunas *_por: excluir uma conta não apaga nem bloqueia o histórico.
 --      criado_em          quando o registro foi criado (o pedido de envio).
 --      enviado_em         quando o servidor confirmou que o arquivo chegou. NULL = PENDENTE (ainda não confirmado).
---      excluido_em/_por   exclusão LÓGICA: some da tela e o arquivo continua guardado. excluido_por = id do usuário.
+--      excluido_em        exclusão LÓGICA: quando saiu da tela. O arquivo continua guardado.
+--      excluido_por       id do usuário que excluiu; excluido_por_nome: o nome da conta no momento da exclusão (o par de
+--                         enviado_por_nome). Os dois ficam NULL enquanto o documento não foi excluído (quem garante é o
+--                         servidor: não há check no banco).
 --  - o bucket PRIVADO processos-documentos: 25 MB (26214400 bytes) por arquivo, sem restrição de tipo.
 --
 -- Ficam no SERVIDOR (Etapa 3), não no banco: o limite de 10 arquivos por vez, o bloqueio de programas (.exe .msi .bat .scr
@@ -24,10 +27,10 @@
 --
 -- Documentos NÃO mudam a versão do processo: não há gatilho e follow_up.updated_at não é tocado.
 --
--- Índices: um parcial por processo_id dos documentos não excluídos (a listagem da tela). NÃO há índice para os pendentes
--- antigos (enviado_em IS NULL, criado_em): a tabela é pequena (o plano Free tem 1 GB de arquivos) e a limpeza é rara; se um
--- dia precisar, é um "create index" à parte. Como o índice é parcial, a cascata da exclusão de um processo lê a tabela de
--- documentos inteira, o que é irrelevante nesse tamanho.
+-- Índices: um por processo_id, sem filtro: serve à listagem dos documentos de um processo E à cascata da exclusão do
+-- processo (que alcança também os pendentes e os excluídos da tela). NÃO há índice para os pendentes antigos (enviado_em
+-- IS NULL, criado_em): a tabela é pequena (o plano Free tem 1 GB de arquivos) e a limpeza é rara; se um dia precisar, é um
+-- "create index" à parte.
 --
 -- ADITIVA e idempotente: só cria o que não existe (create ... if not exists; bucket com on conflict do nothing) e não altera
 -- nem apaga nada que já existia. Se já houver um bucket processos-documentos DIFERENTE do esperado (público, outro limite ou
@@ -62,17 +65,17 @@ create table if not exists public.follow_up_documentos (
   enviado_em       timestamptz,
   excluido_em      timestamptz,
   excluido_por     text,
+  excluido_por_nome text,
   constraint follow_up_documentos_pkey primary key (id),
   constraint follow_up_documentos_processo_id_fkey foreign key (processo_id) references public.follow_up (id) on delete cascade,
   constraint follow_up_documentos_caminho_uq unique (caminho),
-  constraint follow_up_documentos_nome_original_tamanho check (char_length(nome_original) between 1 and 255),
+  constraint follow_up_documentos_nome_original_len check (char_length(nome_original) between 1 and 255),
   constraint follow_up_documentos_caminho_prefixo check (caminho like 'processos/%'),
   constraint follow_up_documentos_tamanho_positivo check (tamanho > 0)
 );
 
 create index if not exists follow_up_documentos_processo_idx
-  on public.follow_up_documentos (processo_id)
-  where excluido_em is null;
+  on public.follow_up_documentos (processo_id);
 
 alter table public.follow_up_documentos enable row level security;
 revoke all on table public.follow_up_documentos from public, anon, authenticated, service_role;
