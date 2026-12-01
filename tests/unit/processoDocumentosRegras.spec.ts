@@ -23,6 +23,15 @@ import {
 const UUID = "123e4567-e89b-42d3-a456-426614174000";
 const PROCESSO = "proc_123e4567-e89b-42d3-a456-426614174111";
 
+// As listas da decisão da Cris, escritas à mão aqui (NÃO lidas da constante): tirar uma extensão de EXTENSOES_BLOQUEADAS tem de quebrar teste.
+const ANTIGAS = ["exe", "msi", "bat", "scr", "ps1", "vbs", "js"];
+const NOVAS = [
+  "cmd", "com", "jar", "hta", "vbe", "jse", "wsf", "wsh", "dll", "cpl", "msc", "pif",
+  "msp", "mst", "lnk", "url", "scf", "reg", "inf", "sh", "apk", "appx", "msix",
+];
+// Liberadas de propósito: imagens de disco e macros do Office (decisão da Cris); HTML, SVG e XML são aceitos (só baixam); documentos comuns e .zip.
+const LIBERADAS = ["iso", "img", "vhd", "docm", "xlsm", "pptm", "html", "svg", "xml", "pdf", "zip"];
+
 describe("limites e constantes (decisões da Cris)", () => {
   it("25 MB = 26214400 bytes, 10 por vez, 255 caracteres, bucket processos-documentos", () => {
     expect(TAMANHO_MAXIMO_DOCUMENTO_BYTES).toBe(26_214_400);
@@ -32,8 +41,20 @@ describe("limites e constantes (decisões da Cris)", () => {
     expect(DOCUMENTOS_BUCKET).toBe("processos-documentos");
   });
 
-  it("os programas bloqueados são exatamente estes 7, numa lista só", () => {
-    expect([...EXTENSOES_BLOQUEADAS].sort()).toEqual(["bat", "exe", "js", "msi", "ps1", "scr", "vbs"]);
+  it("as extensões bloqueadas são exatamente estas 30 (as 7 antigas + as 23 da decisão de 01/12), numa lista só", () => {
+    expect([...EXTENSOES_BLOQUEADAS].sort()).toEqual([...ANTIGAS, ...NOVAS].sort());
+    expect(ANTIGAS).toHaveLength(7);
+    expect(NOVAS).toHaveLength(23);
+    expect(EXTENSOES_BLOQUEADAS).toHaveLength(30);
+  });
+
+  it("não há duplicata na constante, e todas estão em minúsculas e sem ponto", () => {
+    expect(new Set(EXTENSOES_BLOQUEADAS).size).toBe(EXTENSOES_BLOQUEADAS.length);
+    for (const ext of EXTENSOES_BLOQUEADAS) expect(ext, ext).toMatch(/^[a-z0-9]+$/);
+  });
+
+  it("nenhuma das liberadas de propósito está na lista", () => {
+    for (const ext of LIBERADAS) expect(EXTENSOES_BLOQUEADAS, ext).not.toContain(ext);
   });
 });
 
@@ -100,15 +121,44 @@ describe("extensaoDoNome / extensaoBloqueada", () => {
     expect(extensaoDoNome(nome)).toBe(esperado);
   });
 
-  it.each(EXTENSOES_BLOQUEADAS.map((e) => [e]))("a extensão .%s é bloqueada, em qualquer caixa", (ext) => {
-    expect(extensaoBloqueada(`programa.${ext}`)).toBe(true);
-    expect(extensaoBloqueada(`programa.${ext.toUpperCase()}`)).toBe(true);
-    expect(extensaoBloqueada(`programa.${ext[0]!.toUpperCase()}${ext.slice(1)}`)).toBe(true);
-    expect(extensaoBloqueada(`.${ext}`)).toBe(true);
+  describe.each([
+    ["antiga", ANTIGAS],
+    ["nova", NOVAS],
+  ])("extensão %s", (_grupo, extensoes) => {
+    it.each(extensoes.map((e) => [e]))("a extensão .%s é bloqueada, em qualquer caixa e como última parte", (ext) => {
+      expect(extensaoBloqueada(`programa.${ext}`)).toBe(true);
+      expect(extensaoBloqueada(`programa.${ext.toUpperCase()}`)).toBe(true);
+      expect(extensaoBloqueada(`programa.${ext[0]!.toUpperCase()}${ext.slice(1)}`)).toBe(true);
+      expect(extensaoBloqueada(`.${ext}`)).toBe(true); // o nome que é só a extensão
+      expect(extensaoBloqueada(`.${ext.toUpperCase()}`)).toBe(true);
+      expect(extensaoBloqueada(`a.pdf.${ext.toUpperCase()}`)).toBe(true); // "a.pdf.EXE": vale a ÚLTIMA parte
+      expect(extensaoBloqueada(`a.PDF.${ext[0]!.toUpperCase()}${ext.slice(1)}`)).toBe(true);
+    });
+
+    it.each(extensoes.map((e) => [e]))("o pedido com .%s é recusado como 'bloqueado', dizendo o arquivo e a extensão", (ext) => {
+      for (const nome of [`Meu arquivo.${ext.toUpperCase()}`, `a.pdf.${ext}`, `.${ext}`, `pasta\\a.${ext}. `]) {
+        const r = validarNomeDocumento(nome);
+        expect(r, nome).toMatchObject({ ok: false, motivo: "bloqueado" });
+        if (!r.ok) {
+          expect(r.mensagem).toContain(`.${ext}`);
+          expect(r.mensagem).toContain("bloqueados");
+        }
+      }
+      const pedido = validarPedidoDeEnvio({ arquivos: [{ nome: "ok.pdf", tamanho: 1 }, { nome: `atalho.${ext}`, tamanho: 1 }] });
+      expect(pedido).toMatchObject({ ok: false, motivo: "bloqueado", indice: 1, arquivo: `atalho.${ext}` });
+    });
+  });
+
+  it.each(LIBERADAS.map((e) => [e]))("a extensão .%s NÃO é bloqueada (nem em maiúsculas, nem no fim de outro nome)", (ext) => {
+    for (const nome of [`a.${ext}`, `a.${ext.toUpperCase()}`, `.${ext}`, `a.exe.${ext}`, `a.${ext}.${ext}`]) {
+      expect(extensaoBloqueada(nome), nome).toBe(false);
+      expect(validarNomeDocumento(nome), nome).toMatchObject({ ok: true });
+    }
+    expect(validarPedidoDeEnvio({ arquivos: [{ nome: `a.${ext}`, tamanho: 1 }] })).toMatchObject({ ok: true });
   });
 
   it("só bloqueia a extensão inteira e a ÚLTIMA parte", () => {
-    for (const nome of ["a.jsx", "a.json", "a.exe.pdf", "a.js.pdf", "a.msix", "a.bats", "exe", "js", "a.ps", "a.vb", "a.pdf"]) {
+    for (const nome of ["a.jsx", "a.json", "a.exe.pdf", "a.js.pdf", "a.lnk.pdf", "a.msixbundle", "a.bats", "a.shx", "a.urls", "a.regx", "a.informe", "exe", "js", "lnk", "sh", "a.ps", "a.vb", "a.pdf"]) {
       expect(extensaoBloqueada(nome), nome).toBe(false);
     }
   });

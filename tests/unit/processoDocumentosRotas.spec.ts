@@ -439,6 +439,21 @@ describe("POST /api/processos/:id/documentos (preparar)", () => {
       await recusado(pedido(nome));
     });
 
+    it.each([["a.cmd"], ["a.jar"], ["a.dll"], ["a.hta"], ["a.LNK"], ["a.pdf.URL"], ["a.reg"], ["a.inf"], ["a.sh"], ["a.apk"], ["a.msix"], ["a.appx"], [".lnk"], ["a.msc"]])(
+      "%s (da lista ampliada em 01/12) é recusado",
+      async (nome) => {
+        const e = await recusado(pedido("ok.pdf", nome));
+        expect(e.data).toMatchObject({ motivo: "bloqueado", indice: 1 });
+      },
+    );
+
+    it.each([["a.iso"], ["a.img"], ["a.vhd"], ["a.docm"], ["a.xlsm"], ["a.pptm"], ["a.html"], ["a.svg"], ["a.xml"], ["a.zip"]])("%s é aceito (liberado de propósito)", async (nome) => {
+      h.body = pedido(nome);
+      const r = await chamar<RespostaPreparoDeDocumentos>(prepararPost as Handler, ADM);
+      expect(r.documentos).toHaveLength(1);
+      expect(fake.linhas(TABELA)).toHaveLength(1);
+    });
+
     it("mais de 10 arquivos, e nenhum arquivo", async () => {
       await recusado(pedido(...Array.from({ length: 11 }, (_, i) => `a${i}.pdf`)));
       await recusado({ arquivos: [] });

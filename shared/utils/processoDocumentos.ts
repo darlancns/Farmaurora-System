@@ -22,8 +22,19 @@ const LIMITE_EXTENSAO_NO_CAMINHO = 16;
 /** Validade da URL assinada de leitura. */
 export const VALIDADE_URL_DOCUMENTO_SEGUNDOS = 60;
 
-/** Programas BLOQUEADOS (decisão da Cris). Esta é a única lista: para bloquear outra extensão, só aqui. Sem ponto e em minúsculas. */
-export const EXTENSOES_BLOQUEADAS: readonly string[] = ["exe", "msi", "bat", "scr", "ps1", "vbs", "js"];
+/**
+ * Extensões BLOQUEADAS (decisão da Cris, 01/12/2026). Critério: o que roda, instala ou altera a máquina ao ser aberto (programas, instaladores,
+ * scripts, atalhos, registro, configuração), e não um documento para ler. Esta é a única lista: para bloquear outra extensão, só aqui. Sem ponto e
+ * em minúsculas. Liberadas de propósito: imagens de disco (.iso .img .vhd) e macros do Office (.docm .xlsm .pptm); HTML, SVG e XML são aceitos, mas só baixam.
+ */
+export const EXTENSOES_BLOQUEADAS: readonly string[] = [
+  // Programas, bibliotecas e instaladores
+  "exe", "com", "scr", "dll", "jar", "msi", "msp", "mst", "apk", "appx", "msix",
+  // Scripts
+  "bat", "cmd", "ps1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "sh",
+  // Atalhos, registro, configuração e painéis do Windows
+  "lnk", "url", "scf", "reg", "inf", "pif", "cpl", "msc",
+];
 
 /** O que abre no navegador: a extensão E o tipo guardado têm de ser este par. Todo o resto (HTML, SVG, XML...) só baixa. */
 const TIPOS_QUE_ABREM: ReadonlyMap<string, string> = new Map([
