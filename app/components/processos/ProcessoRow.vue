@@ -7,7 +7,6 @@ import { remessaVisivelNaLinha, type ContagemPorPasta } from "../../utils/remess
 import { pastaLimpa } from "#shared/utils/rotuloPasta";
 import { rotuloCompraNacional } from "../../utils/processoCompra";
 import ConfirmDialog from "../ConfirmDialog.vue";
-import ProcessoDetail from "./ProcessoDetail.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -15,20 +14,20 @@ const props = withDefaults(
     readonly?: boolean;
     // Realce temporário (chegou aqui por ?processo=<id>).
     destaque?: boolean;
+    // A barra lateral deste processo está aberta: a linha fica marcada (mesmo realce).
+    selecionada?: boolean;
     // Pasta → quantos processos a têm (TODOS os carregados); ver utils/remessaNaLinha.ts.
     contagemPasta?: ContagemPorPasta;
   }>(),
-  { readonly: false, destaque: false, contagemPasta: () => new Map() },
+  { readonly: false, destaque: false, selecionada: false, contagemPasta: () => new Map() },
 );
 
 const emit = defineEmits<{
-  edit: [processo: Processo];
+  // Clique (ou Enter/Espaço) na linha: quem abre a barra lateral é a página.
+  abrir: [processo: Processo];
   delete: [id: string];
 }>();
 
-// Detalhe aberto. `v-model:expandido` deixa o PAI controlar (ex.: abrir sozinho ao buscar); sem ele, o
-// estado é local e a linha se comporta como sempre (clicar abre/fecha).
-const expandido = defineModel<boolean>("expandido", { default: false });
 const showDeleteConfirm = ref(false);
 const deleteConfirmMessage = computed(
   () => `Excluir o processo de ${props.processo.paciente}? Essa ação não pode ser desfeita.`
@@ -46,8 +45,11 @@ const pasta = computed(() => pastaLimpa(props.processo.pasta));
 const compraNacional = computed(() => rotuloCompraNacional(props.processo));
 const medicamentoResumo = computed(() => resumoMedicamentos(props.processo.medicamentos));
 
-function toggleExpand(): void {
-  expandido.value = !expandido.value;
+// Safari e iOS não focam um <button> clicado ou tocado: o foco vai para ele ANTES de abrir, para a barra saber de qual
+// linha veio e devolver o foco a ela.
+function abrir(event: MouseEvent): void {
+  (event.currentTarget as HTMLElement).focus({ preventScroll: true });
+  emit("abrir", props.processo);
 }
 
 function confirmDelete(): void {
@@ -61,12 +63,22 @@ function confirmDelete(): void {
   <div
     :id="`processo-row-${processo.id}`"
     class="@container border-b border-hairline transition-colors last:border-b-0"
-    :class="{ 'bg-accent-dark/10 outline-2 -outline-offset-2 outline-accent-dark': destaque }"
+    :class="{ 'bg-accent-dark/10 outline-2 -outline-offset-2 outline-accent-dark': destaque || selecionada }"
+    :data-selecionada="selecionada ? 'true' : undefined"
   >
+    <!-- O botão da linha e a lixeira são IRMÃOS (botão dentro de botão não é HTML válido). Este contêiner faz o arranjo:
+         em coluna e, com 700px ou mais de linha, lado a lado; o realce do mouse vale para a linha inteira. -->
+    <div class="flex flex-col transition-colors hover:bg-paper @[700px]:flex-row">
+    <!-- Com a lixeira (lg+), o respiro até ela é o de sempre: 6px em coluna; lado a lado, 12px. -->
     <button
+      :id="`btn-linha-processo-${processo.id}`"
+      :data-linha-processo="processo.id"
       type="button"
-      class="flex w-full flex-col items-stretch gap-1.5 px-3.5 py-2.5 text-left transition-colors hover:bg-paper @[700px]:flex-row @[700px]:items-center @[700px]:gap-3"
-      @click="toggleExpand"
+      aria-haspopup="dialog"
+      :aria-current="selecionada ? 'true' : undefined"
+      class="flex w-full min-w-0 flex-col items-stretch gap-1.5 px-3.5 py-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-dark @[700px]:w-auto @[700px]:flex-1 @[700px]:flex-row @[700px]:items-center @[700px]:gap-3"
+      :class="readonly ? undefined : 'lg:pb-1.5 lg:@[700px]:pr-3 lg:@[700px]:pb-2.5'"
+      @click="abrir"
     >
       <!--
         Abaixo de lg (mobile/tablet): card de 4 linhas. Em lg+ este bloco some e o bloco abaixo
@@ -79,8 +91,7 @@ function confirmDelete(): void {
         <div class="flex items-start gap-2">
           <svg
             viewBox="0 0 20 20"
-            class="mt-[3px] h-3.5 w-3.5 shrink-0 text-ink-soft transition-transform"
-            :class="{ 'rotate-90': expandido }"
+            class="mt-[3px] h-3.5 w-3.5 shrink-0 text-ink-soft"
             fill="none"
             stroke="currentColor"
             stroke-width="1.8"
@@ -175,8 +186,7 @@ function confirmDelete(): void {
       <div class="flex items-center gap-3 @[700px]:min-w-0 @[700px]:flex-1">
         <svg
           viewBox="0 0 20 20"
-          class="h-3.5 w-3.5 shrink-0 text-ink-soft transition-transform"
-          :class="{ 'rotate-90': expandido }"
+          class="h-3.5 w-3.5 shrink-0 text-ink-soft"
           fill="none"
           stroke="currentColor"
           stroke-width="1.8"
@@ -268,30 +278,25 @@ function confirmDelete(): void {
         </span>
       </div>
 
-      <div v-if="!readonly" class="flex justify-end @[700px]:contents">
-        <button
-          :id="`btn-delete-processo-${processo.id}`"
-          type="button"
-          title="Excluir"
-          aria-label="Excluir"
-          class="shrink-0 rounded-md p-3.5 text-ink-soft transition-colors hover:text-danger md:p-1.5"
-          @click.stop="showDeleteConfirm = true"
-        >
-          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
-          </svg>
-        </button>
-      </div>
       </div>
     </button>
 
-    <ProcessoDetail
-      v-if="expandido"
-      :processo="processo"
-      :readonly="readonly"
-      @edit="emit('edit', $event)"
-      @request-delete="showDeleteConfirm = true"
-    />
+    <!-- Lixeira da linha: só em lg+ (abaixo disso, exclui-se pela barra lateral). -->
+    <div v-if="!readonly" class="hidden shrink-0 justify-end px-3.5 pb-2.5 lg:flex @[700px]:items-center @[700px]:py-2.5 @[700px]:pl-0">
+      <button
+        :id="`btn-delete-processo-${processo.id}`"
+        type="button"
+        title="Excluir"
+        aria-label="Excluir"
+        class="shrink-0 rounded-md p-3.5 text-ink-soft transition-colors hover:text-danger md:p-1.5"
+        @click="showDeleteConfirm = true"
+      >
+        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" />
+        </svg>
+      </button>
+    </div>
+    </div>
   </div>
 
   <ConfirmDialog
