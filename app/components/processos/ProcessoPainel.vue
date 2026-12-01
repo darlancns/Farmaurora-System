@@ -21,8 +21,12 @@ import { remessaVisivelNaLinha, type ContagemPorPasta } from "../../utils/remess
 import { alvoDeRetornoNaLista, ordemDeRetornoNaLista } from "../../utils/processoRetornoFoco";
 import { rotuloCompraNacional } from "../../utils/processoCompra";
 import { rotuloPastaPo } from "#shared/utils/rotuloPasta";
+import { useFilaDocumentos } from "../../composables/useFilaDocumentos";
+import { instalarBarreiraDeArquivos } from "../../utils/arrastarArquivos";
+import { fraseDocumentosAoExcluirProcesso } from "../../utils/processoDocumentosApresentacao";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import ProcessoAtualizacoes from "./ProcessoAtualizacoes.vue";
+import ProcessoDocumentos from "./ProcessoDocumentos.vue";
 import ProcessoPainelCelula from "./ProcessoPainelCelula.vue";
 
 // Barra lateral do processo, a mesma no Kanban e na Lista (quem só lê a recebe com `readonly`). Desktop: à direita, 600px,
@@ -81,9 +85,14 @@ const entrega = computed(() => secaoEntrega(props.processo));
 const numeroProcesso = computed(() => celulaNumeroProcesso(props.processo));
 // Só as datas preenchidas (vazia não aparece; sem nenhuma, a seção some). Ver camposDatasPreenchidos.
 const datas = computed(() => camposDatasPreenchidos(props.processo));
-const deleteConfirmMessage = computed(
-  () => `Excluir o processo de ${props.processo.paciente}? Essa ação não pode ser desfeita.`,
+// Quantos documentos a seção Documentos carregou (null = ainda não se sabe). Com documentos, a confirmação ganha uma frase a mais.
+const quantidadeDocumentos = ref<number | null>(null);
+const deleteConfirmMessage = computed(() =>
+  [`Excluir o processo de ${props.processo.paciente}? Essa ação não pode ser desfeita.`, fraseDocumentosAoExcluirProcesso(quantidadeDocumentos.value)]
+    .filter(Boolean)
+    .join(" "),
 );
+const filaDeDocumentos = useFilaDocumentos();
 
 // ── Fechar (X, Esc, overlay) e foco ─────────────────────────────────────────────────────────────────
 // Esc fecha o painel só se nada estiver por cima (formulário ou ConfirmDialog = BaseModal) e se ninguém já tratou a
@@ -100,6 +109,9 @@ useLockBodyScroll();
 // - no KANBAN, para onde estava (o card, que é o controle); se esse elemento sumiu, para o card pelo id.
 let origemFoco: HTMLElement | null = null;
 let ordemNaLista: string[] = [];
+// Soltar um ARQUIVO fora da zona dos Documentos faria o navegador abri-lo e a tela seria perdida: enquanto a barra existe, todo arrasto de
+// arquivo que ninguém tratou é barrado (em todo o documento, inclusive por cima dos modais). Texto e o resto passam.
+let desligarBarreiraDeArquivos: (() => void) | null = null;
 const idProcesso = props.processo.id;
 
 function destinoDoFoco(): HTMLElement | null {
@@ -112,11 +124,14 @@ onMounted(() => {
   origemFoco = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   ordemNaLista = ordemDeRetornoNaLista(idProcesso);
   document.addEventListener("keydown", onTabComFocoPerdido);
+  desligarBarreiraDeArquivos = instalarBarreiraDeArquivos();
   void nextTick(() => document.getElementById("btn-painel-fechar")?.focus());
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener("keydown", onTabComFocoPerdido);
+  desligarBarreiraDeArquivos?.();
+  desligarBarreiraDeArquivos = null;
   // O destino é escolhido DEPOIS de o DOM atualizar: só então se sabe se a linha (ou o card) continua na tela.
   setTimeout(() => {
     // Outra barra já ocupa o lugar desta (?processo= de outro processo com a barra aberta): o foco é dela.
@@ -176,6 +191,8 @@ function onKeydown(event: KeyboardEvent): void {
 
 function confirmDelete(): void {
   showDeleteConfirm.value = false;
+  // Os documentos saem junto com o processo: o que ainda estiver enviando para ele é cancelado (nada de arquivo órfão).
+  filaDeDocumentos.cancelarEnviosDoProcesso(props.processo.id);
   emit("delete", props.processo.id);
 }
 
@@ -417,7 +434,12 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
         <ProcessoAtualizacoes :processo="processo" :readonly="readonly" variante="painel" />
       </section>
 
-      <!-- 9. Excluir processo: canto direito, com a MESMA confirmação da lixeira da Lista. É a última seção (não existe em
+      <!-- 9. Documentos: lista ou grade, anexar (botão e arrastar), abrir, baixar e apagar. Quem não pode editar só vê e baixa, e a seção só
+           existe se houver documentos. A seção cuida da própria divisória (é um único elemento, ou nenhum). Os envios seguem se a barra
+           fechar (fila de módulo). -->
+      <ProcessoDocumentos :class="SECAO" :processo-id="processo.id" :readonly="readonly" @resumo="quantidadeDocumentos = $event" />
+
+      <!-- 10. Excluir processo: canto direito, com a MESMA confirmação da lixeira da Lista. É a última seção (não existe em
            somente leitura). -->
       <footer v-if="!readonly" id="painel-bloco-rodape" :class="SECAO" class="flex justify-end">
         <button

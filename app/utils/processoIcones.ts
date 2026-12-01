@@ -14,7 +14,15 @@ export type ChaveIconePainel =
   | "editar"
   | "fechar"
   | "alerta"
-  | "lixeira";
+  | "lixeira"
+  | "clipe"
+  | "lista"
+  | "grade"
+  | "check"
+  | "olho"
+  | "download"
+  | "upload"
+  | "pasta";
 export type ChaveIcone = ChaveIconeCard | ChaveIconePainel;
 
 // Os seis do card (mesmos desenhos de sempre): usuário com check, usuário, alerta, prédio, prancheta com check, avião.
@@ -65,6 +73,15 @@ const ICONES_SO_PAINEL: Record<Exclude<ChaveIconePainel, ChaveIconeCard>, string
   fechar: ["M18 6 6 18", "m6 6 12 12"],
   alerta: ["m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01"],
   lixeira: ["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
+  // Documentos do processo (estilo lucide): clipe, lista, grade, check, olho, download, upload e pasta. O círculo da pupila virou arco.
+  clipe: ["m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"],
+  lista: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
+  grade: ["M3 3h7v7H3z", "M14 3h7v7h-7z", "M14 14h7v7h-7z", "M3 14h7v7H3z"],
+  check: ["M20 6 9 17l-5-5"],
+  olho: ["M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0", "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"],
+  download: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m7 10 5 5 5-5", "M12 15V3"],
+  upload: ["M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "m17 8-5-5-5 5", "M12 3v12"],
+  pasta: ["M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"],
 };
 
 /** Todos os ícones (card + painel), por chave. */

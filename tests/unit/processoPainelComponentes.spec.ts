@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, reactive } from "vue";
 import type { Processo } from "#shared/types/processo";
 import ProcessoPainel from "../../app/components/processos/ProcessoPainel.vue";
@@ -13,6 +13,17 @@ import {
   mostraDespachanteTransportadora,
 } from "../../app/utils/processoPainel";
 import { contarProcessosPorPasta } from "../../app/utils/remessaNaLinha";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Etapa C do Kanban: painel lateral direito (ProcessoPainel). Componente real no happy-dom.
 
@@ -98,6 +109,7 @@ describe("ordem e conteúdo dos blocos", () => {
       "datas",
       "pendencias",
       "atualizacoes",
+      "documentos",
       "rodape",
     ]);
   });
@@ -659,7 +671,7 @@ describe("datas em bloquinhos", () => {
 });
 
 describe("divisórias só entre seções que existem", () => {
-  it("o corpo usa divide-y e as seções vazias nem entram no DOM (processo simples: só cabeçalho, pessoas, pendências, atualizações e rodapé)", () => {
+  it("o corpo usa divide-y e as seções vazias nem entram no DOM (processo simples: só cabeçalho, pessoas, pendências, atualizações, documentos e rodapé)", () => {
     painel(
       proc({
         modalEnvio: undefined, companhiaAerea: undefined, numeroAwb: undefined, despachante: undefined,
@@ -670,7 +682,7 @@ describe("divisórias só entre seções que existem", () => {
     expect(corpo.className).toContain("divide-y");
     expect(corpo.className).toContain("divide-[#e0e7e5]");
     const ids = [...corpo.children].map((c) => c.id.replace("painel-bloco-", ""));
-    expect(ids).toEqual(["cabecalho", "pessoas", "pendencias", "atualizacoes", "rodape"]);
+    expect(ids).toEqual(["cabecalho", "pessoas", "pendencias", "atualizacoes", "documentos", "rodape"]);
     // Nenhuma seção traz borda própria: as linhas vêm só do divide-y (assim não há linha dupla nem solta).
     for (const filho of corpo.children) expect(filho.className).not.toMatch(/(^|\s)border-[bt](\s|$)/);
   });
@@ -812,7 +824,8 @@ describe("somente leitura (consultor e conta só-leitura)", () => {
     expect(document.querySelector("#painel-bloco-rodape")).toBeNull();
     expect(document.querySelector("#btn-painel-excluir")).toBeNull();
     const ids = [...document.querySelector("#painel-corpo")!.children].map((c) => c.id.replace("painel-bloco-", ""));
-    expect(ids).toEqual(BLOCOS_PAINEL.filter((b) => b !== "rodape"));
+    // Sem documentos, quem só lê não tem a seção Documentos (nem o rodapé).
+    expect(ids).toEqual(BLOCOS_PAINEL.filter((b) => b !== "rodape" && b !== "documentos"));
     expect(texto(document.body)).not.toContain("Excluir");
   });
 

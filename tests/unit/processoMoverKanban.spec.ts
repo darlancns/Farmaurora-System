@@ -16,6 +16,17 @@ import {
 import { MENSAGEM_MOVER_CONFLITO, useMoverProcesso } from "../../app/composables/useMoverProcesso";
 import { ApiError } from "../../app/utils/apiFetch";
 import { alvoDeMovimentoValido, opcoesMoverPara, textoConfirmacaoMover } from "../../app/utils/processoKanban";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Etapa E do Kanban: arrastar com confirmação e "Mover para…". Funções puras, o arrastar nativo no happy-dom, o fluxo
 // confirmar/cancelar/409/falha com o cliente simulado e o menu por teclado.

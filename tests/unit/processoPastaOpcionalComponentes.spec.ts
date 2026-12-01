@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineComponent, h } from "vue";
 import type { Processo } from "#shared/types/processo";
 import ProcessoDetail from "../../app/components/processos/ProcessoDetail.vue";
@@ -7,6 +7,17 @@ import ProcessoKanbanCard from "../../app/components/processos/ProcessoKanbanCar
 import ProcessoPainel from "../../app/components/processos/ProcessoPainel.vue";
 import ProcessoRow from "../../app/components/processos/ProcessoRow.vue";
 import { contarProcessosPorPasta } from "../../app/utils/remessaNaLinha";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Pasta OPCIONAL na exibição: vazia, é OMITIDA (sem "Sem pasta", sem "Pasta " solto, sem "·" sobrando).
 // Componentes reais no happy-dom.

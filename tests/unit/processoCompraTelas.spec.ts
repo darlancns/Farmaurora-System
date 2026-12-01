@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineComponent, h, nextTick, type Component } from "vue";
 import type { Processo } from "#shared/types/processo";
 import ProcessoDeliveredList from "../../app/components/processos/ProcessoDeliveredList.vue";
@@ -8,6 +8,17 @@ import ProcessoKanbanCard from "../../app/components/processos/ProcessoKanbanCar
 import ProcessoPainel from "../../app/components/processos/ProcessoPainel.vue";
 import ProcessoRow from "../../app/components/processos/ProcessoRow.vue";
 import { contarProcessosPorPasta } from "../../app/utils/remessaNaLinha";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Onde a compra NACIONAL aparece: card do Kanban, painel, detalhe, linha da Lista (celular e desktop) e Entregues. Importação
 // não mostra nada novo. Componentes reais no happy-dom (que não mede layout: largura e altura são conferidas no navegador).

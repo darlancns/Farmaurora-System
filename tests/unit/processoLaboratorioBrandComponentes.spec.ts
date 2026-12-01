@@ -15,6 +15,17 @@ import { montarProcesso, type FollowUpRow } from "../../server/utils/processoMap
 import { linhaCompleta } from "./helpers/processoEdicaoFixtures";
 import { capitalizarIniciais, normalizarLaboratorio } from "#shared/utils/laboratorio";
 import { medicamentosCanonicos } from "../../server/utils/processoValidation";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Laboratório e Brand por medicamento — formulário (Novo/Editar), painel lateral e detalhe da Lista. Componentes reais
 // no happy-dom, com o plugin global de primeira maiúscula instalado como no app.

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, defineComponent, h, nextTick } from "vue";
 import type { Processo } from "#shared/types/processo";
 import ProcessoDeliveredList from "../../app/components/processos/ProcessoDeliveredList.vue";
@@ -13,6 +13,17 @@ import { contarProcessosPorPasta } from "../../app/utils/remessaNaLinha";
 import { montarTextoAvisoChegada } from "../../shared/utils/avisoChegada";
 import { NUMERO_PO_ERRO } from "../../shared/utils/numeroPo";
 import { NUMERO_REMESSA_ERRO } from "../../shared/utils/numeroRemessa";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Troca de rótulos (user-visible), aplicada UMA vez:
 //   numero_po       (antes "Nº Ordem" / "Ordem")   → "PO"

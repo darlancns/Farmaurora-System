@@ -88,6 +88,17 @@ import Processos from "../../app/pages/processos.vue";
 import { ApiError } from "../../app/utils/apiFetch";
 import { MENSAGEM_MOVER_CONFLITO } from "../../app/composables/useMoverProcesso";
 import { alvoDeRetornoNaLista, ordemDeRetornoNaLista } from "../../app/utils/processoRetornoFoco";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 function proc(id: string, paciente: string, extra: Partial<Processo> = {}): Processo {
   return {

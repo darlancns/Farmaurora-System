@@ -6,6 +6,8 @@ import BaseModal from "./BaseModal.vue";
 // - `reforcado`: alertdialog acessível (role/aria-modal/labelledby/describedby), foco inicial em "Cancelar", foco
 //   preso na janela (Tab/Shift+Tab ciclam entre os botões), alvos de toque >= 44px abaixo de lg e quebra de
 //   palavra longa na mensagem. Quem abre devolve o foco ao botão de origem ao fechar.
+// - slot `mensagem` (opcional): no lugar do texto de `message`, para destacar um trecho (ex.: o nome do arquivo em negrito). `message` segue
+//   obrigatório e é o texto de quem não usa o slot.
 // - `loading`: ação em andamento — "Confirmar" desabilitado com spinner e a janela não fecha (Esc, toque fora e
 //   "Cancelar" ficam inertes) até a ação terminar.
 const props = withDefaults(
@@ -84,7 +86,7 @@ function onKeydown(event: KeyboardEvent): void {
       @keydown="onKeydown"
     >
       <h2 v-if="title" id="confirm-dialog-title" class="mb-2 font-display text-[16px] font-semibold text-ink">{{ title }}</h2>
-      <p id="confirm-dialog-message" class="text-[13.5px] text-ink-soft" :class="{ 'break-words': reforcado }">{{ message }}</p>
+      <p id="confirm-dialog-message" class="text-[13.5px] text-ink-soft" :class="{ 'break-words': reforcado }"><slot name="mensagem">{{ message }}</slot></p>
 
       <div class="mt-5 flex justify-end gap-2">
         <button

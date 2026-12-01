@@ -17,6 +17,7 @@ export const BLOCOS_PAINEL = [
   "datas",
   "pendencias",
   "atualizacoes",
+  "documentos",
   "rodape",
 ] as const;
 
@@ -116,7 +117,12 @@ export function haModalAberto(raiz: ParentNode | null | undefined = typeof docum
 const SELETOR_FOCAVEL =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Elementos focáveis dentro de `raiz`, na ordem do DOM. */
+/**
+ * Elementos focáveis dentro de `raiz`, na ordem do DOM. Fora da conta: o que está `inert` ou `hidden` e o seletor de arquivos (input file) da
+ * seção Documentos, que fica escondido e nunca é um ponto de parada do Tab (o botão "Anexar" é quem o aciona).
+ */
 export function focaveis(raiz: HTMLElement): HTMLElement[] {
-  return [...raiz.querySelectorAll<HTMLElement>(SELETOR_FOCAVEL)].filter((el) => !el.hasAttribute("inert"));
+  return [...raiz.querySelectorAll<HTMLElement>(SELETOR_FOCAVEL)].filter(
+    (el) => !el.hasAttribute("inert") && !el.hidden && !el.matches('input[type="file"]'),
+  );
 }

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick } from "vue";
 import type { Processo } from "#shared/types/processo";
 import ProcessoDeliveredList from "../../app/components/processos/ProcessoDeliveredList.vue";
@@ -13,6 +13,17 @@ import { linhasInfoKanban } from "../../app/utils/processoKanbanInfo";
 import { camposDatas, camposDatasPreenchidos } from "../../app/utils/processoPainel";
 import { secaoEntrega, secaoEnvio } from "../../app/utils/processoPainelSecoes";
 import { camposPesquisaveis, criarTermoBusca, filtrarPorBusca, processoCombinaBusca } from "../../app/utils/processoBusca";
+import { ApiDocumentosFalsa } from "./helpers/apiDocumentosFalsa";
+
+// A seção Documentos da barra busca a lista ao montar: aqui responde a API SIMULADA (sem documentos), nunca a rede.
+const apiDocumentosFalsa = new ApiDocumentosFalsa();
+let restaurarFetchDeDocumentos: (() => void) | undefined;
+beforeEach(() => {
+  restaurarFetchDeDocumentos = apiDocumentosFalsa.instalar();
+});
+afterEach(() => {
+  restaurarFetchDeDocumentos?.();
+});
 
 // Etapa 5 da regra "Entregue": data de entrega e controles (Pagamento da transportadora, DIR e Protocolo) no card do Kanban, no
 // painel, no detalhe/aba Entregues da Lista e na busca. Regra única: app/utils/processoControlesEntrega.ts.
