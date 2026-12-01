@@ -4,8 +4,8 @@ import { rotuloCompraNacional } from "./processoCompra";
 import { controlesEntregaParaTela } from "./processoControlesEntrega";
 import { normalizarSemPontuacao, normalizeText } from "./search";
 
-// Busca da tela de Processos: o que casa com o termo e o que abrir sozinho (grupos e detalhes) quando há
-// busca. Funções puras, testadas em tests/unit/processoBusca.spec.ts; os componentes só aplicam o resultado.
+// Busca da tela de Processos: o que casa com o termo e quais grupos abrir sozinhos quando há busca (nenhum processo
+// abre sozinho). Funções puras, testadas em tests/unit/processoBusca.spec.ts; os componentes só aplicam o resultado.
 // As regras especiais de pasta e de Nº Ordem valem SÓ aqui: as buscas de Prestação, Pagamentos e DIR continuam com normalizeText.
 //
 // Um processo combina com o texto digitado se a BUSCA ANTIGA (texto inteiro, só paciente/pasta/Nº Ordem) o acha OU a
@@ -183,49 +183,27 @@ export function filtrarPorBusca(processos: Processo[], termo: string): Processo[
 
 // ── O que abrir sozinho ───────────────────────────────────────────────────────────────────────────
 
-// Até este total de processos encontrados, o detalhe de cada um também abre.
-export const LIMITE_DETALHES_AUTOMATICOS = 5;
-
 export interface EstadoAbertura {
   grupos: ReadonlySet<string>; // consultores com o grupo aberto
-  detalhes: ReadonlySet<string>; // ids dos processos com o detalhe aberto
 }
 
 export interface AberturaAutomatica {
   grupos: string[];
-  detalhes: string[];
 }
 
 /**
- * Regra automática da busca, para os processos ENCONTRADOS (já com todos os filtros) da aba em tela:
- * - com grupos por consultor: abre todos os grupos que têm ao menos um resultado;
- * - até LIMITE_DETALHES_AUTOMATICOS (5) resultados: abre o detalhe de cada um; com mais, só os grupos.
- * Lista plana (cargo consultor): `agrupado` falso — só a regra dos 5.
- * Com `termo`: o detalhe só abre sozinho para quem a busca ANTIGA (texto inteiro: paciente, pasta, Nº Ordem) também
- * acharia. O que só a busca por palavras acha ("fedex", "rebeca", "pago") aparece na lista, sem abrir o detalhe.
+ * Regra automática da busca, para os processos ENCONTRADOS (já com todos os filtros) da aba em tela: com grupos por
+ * consultor, abre todos os grupos que têm ao menos um resultado. Na lista plana (cargo consultor) não há grupo a abrir.
+ * NENHUM processo abre sozinho: a barra lateral só abre quando a pessoa pede.
  */
-export function calcularAberturaAutomatica(
-  encontrados: readonly Processo[],
-  agrupado: boolean,
-  termo?: TermoBusca | null,
-): AberturaAutomatica {
-  const abreDetalhes = encontrados.length <= LIMITE_DETALHES_AUTOMATICOS;
-  return {
-    grupos: agrupado ? [...new Set(encontrados.map((processo) => processo.consultor))] : [],
-    detalhes: abreDetalhes
-      ? encontrados
-          .filter((processo) => !termo || processoCombinaBuscaAntiga(processo, termo))
-          .map((processo) => processo.id)
-      : [],
-  };
+export function calcularAberturaAutomatica(encontrados: readonly Processo[], agrupado: boolean): AberturaAutomatica {
+  return { grupos: agrupado ? [...new Set(encontrados.map((processo) => processo.consultor))] : [] };
 }
 
 // Identifica o CONJUNTO de resultados (não o texto digitado): digitar mais uma letra que não muda os
-// resultados mantém a assinatura — e, com ela, as escolhas manuais da pessoa. Com `termo`, cada id leva "*" quando a
-// busca antiga também o acha (é isso que decide se o detalhe abre sozinho), então mudar isso muda a assinatura.
-export function assinaturaDeResultados(encontrados: readonly Processo[], agrupado: boolean, termo?: TermoBusca | null): string {
-  const ids = encontrados.map((processo) => (termo && processoCombinaBuscaAntiga(processo, termo) ? `${processo.id}*` : processo.id));
-  return `${agrupado ? "g" : "p"}:${ids.join(",")}`;
+// resultados mantém a assinatura — e, com ela, as escolhas manuais da pessoa.
+export function assinaturaDeResultados(encontrados: readonly Processo[], agrupado: boolean): string {
+  return `${agrupado ? "g" : "p"}:${encontrados.map((processo) => processo.id).join(",")}`;
 }
 
 export interface EntradaBusca {
@@ -243,35 +221,30 @@ export interface PassoBusca {
   assinatura: string | null;
 }
 
-const copiar = (estado: EstadoAbertura): EstadoAbertura => ({
-  grupos: new Set(estado.grupos),
-  detalhes: new Set(estado.detalhes),
-});
+const copiar = (estado: EstadoAbertura): EstadoAbertura => ({ grupos: new Set(estado.grupos) });
 
 /**
  * Próximo estado de abertura quando o termo ou os resultados mudam.
  * - Sem busca: se havia instantâneo, RESTAURA o estado de antes de digitar e o descarta.
  * - Primeira digitação: guarda o instantâneo do estado atual.
  * - Resultados mudaram (assinatura nova): reaplica a regra automática — os grupos com resultado abrem
- *   (os demais ficam como estão) e os detalhes passam a ser exatamente os da regra dos 5, descartando
- *   escolhas manuais anteriores.
+ *   (os demais ficam como estão).
  * - Resultados iguais: nada muda, então o que a pessoa abriu/fechou à mão continua valendo.
  */
 export function avancarAberturaPorBusca(entrada: EntradaBusca): PassoBusca {
   const { atual, snapshot, assinatura } = entrada;
 
-  const termo = criarTermoBusca(entrada.termo);
-  if (!termo) {
+  if (!criarTermoBusca(entrada.termo)) {
     if (snapshot) return { estado: copiar(snapshot), snapshot: null, assinatura: null };
     return { estado: atual, snapshot: null, assinatura: null };
   }
 
-  const nova = assinaturaDeResultados(entrada.encontrados, entrada.agrupado, termo);
+  const nova = assinaturaDeResultados(entrada.encontrados, entrada.agrupado);
   if (nova === assinatura) return { estado: atual, snapshot, assinatura };
 
-  const auto = calcularAberturaAutomatica(entrada.encontrados, entrada.agrupado, termo);
+  const auto = calcularAberturaAutomatica(entrada.encontrados, entrada.agrupado);
   return {
-    estado: { grupos: new Set([...atual.grupos, ...auto.grupos]), detalhes: new Set(auto.detalhes) },
+    estado: { grupos: new Set([...atual.grupos, ...auto.grupos]) },
     snapshot: snapshot ?? copiar(atual),
     assinatura: nova,
   };

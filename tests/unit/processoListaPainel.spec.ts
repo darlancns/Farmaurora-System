@@ -596,3 +596,164 @@ describe("funções puras do retorno de foco", () => {
     expect(alvoDeRetornoNaLista(ordem, raiz([], false))).toBeNull();
   });
 });
+
+describe("aba Entregues na página: o nome abre a barra", () => {
+  async function irParaEntregues(): Promise<void> {
+    await clicar("#tab-entregues");
+  }
+
+  it("abre a barra daquele entregue, marca a linha e devolve o foco ao botão do nome", async () => {
+    await montarPagina();
+    await irParaEntregues();
+    await clicar("#btn-toggle-entregue-e2");
+    expect(barra()!.id).toBe("processo-painel-e2");
+    expect([...document.querySelectorAll("[data-selecionada='true']")].map((n) => n.id)).toEqual(["processo-delivered-e2"]);
+    await fecharPeloX();
+    expect(document.activeElement).toBe($("#btn-toggle-entregue-e2"));
+  });
+
+  it.each(CARGOS_QUE_LEEM)("%s: nos Entregues a barra também vem em somente leitura", async (_nome, user, consultor) => {
+    estado.user = user;
+    estado.consultorNome = consultor;
+    await montarPagina();
+    await irParaEntregues();
+    await clicar("#btn-toggle-entregue-e1");
+    expect(controlesDaBarra()).toEqual(["btn-painel-fechar"]);
+    await fecharPeloX();
+    expect([...$("#processo-delivered-list")!.querySelectorAll("button")].map((b) => b.id)).toEqual([
+      "btn-toggle-entregue-e1",
+      "btn-toggle-entregue-e2",
+    ]);
+  });
+
+  it("mover um entregue para outro status pela barra: sai da aba e o foco vai para o entregue vizinho", async () => {
+    await montarPagina();
+    await irParaEntregues();
+    await clicar("#btn-toggle-entregue-e1");
+    await moverPelaBarra("e1", "liberado");
+    await confirmarModal("Mover");
+    expect(estado.mover).toHaveBeenCalledWith("e1", "liberado", "v-e1");
+    expect($("#processo-delivered-e1")).toBeNull();
+    await fecharPeloX();
+    expect(document.activeElement).toBe($("#btn-toggle-entregue-e2"));
+  });
+
+  it("excluir o único entregue pela barra: o foco vai para a busca", async () => {
+    await montarPagina([LOTE[0]!, LOTE[3]!]);
+    await irParaEntregues();
+    await clicar("#btn-toggle-entregue-e1");
+    await clicar("#btn-painel-excluir");
+    await confirmarModal("Sim, excluir");
+    expect(document.activeElement).toBe($("#processo-search"));
+  });
+});
+
+describe("busca na página: abre os grupos, nenhum processo", () => {
+  async function buscar(termo: string): Promise<void> {
+    const input = $<HTMLInputElement>("#processo-search")!;
+    input.value = termo;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await assentar();
+  }
+
+  it.each(["Bia", "2026-2", "Dois"])("'%s' (um resultado): o grupo abre e a barra NÃO", async (termo) => {
+    await montarPagina();
+    expect(document.querySelector("[id^='processo-row-']")).toBeNull(); // tudo recolhido
+    await buscar(termo);
+    expect([...document.querySelectorAll("[id^='processo-row-']")].map((n) => n.id)).toEqual(["processo-row-p2"]);
+    expect(barra()).toBeNull();
+    expect(document.querySelector("[id^='processo-detail-']")).toBeNull();
+    await buscar("");
+    expect(document.querySelector("[id^='processo-row-']")).toBeNull();
+  });
+
+  it("nos Entregues, buscar também não abre nada; a linha achada abre a barra no clique", async () => {
+    await montarPagina();
+    await buscar("Eva");
+    await clicar("#tab-entregues");
+    expect(barra()).toBeNull();
+    await clicar("#btn-toggle-entregue-e2");
+    expect(barra()!.id).toBe("processo-painel-e2");
+    await fecharPeloX();
+    expect($<HTMLInputElement>("#processo-search")!.value).toBe("Eva");
+  });
+});
+
+describe("?processo=<id> na Lista (sino e notificações)", () => {
+  async function irPara(id: string): Promise<void> {
+    estado.rota.query = { processo: id };
+    await assentar();
+  }
+
+  it("com a página já aberta: expande o grupo, destaca a linha, ABRE a barra e tira o parâmetro da URL", async () => {
+    await montarPagina();
+    await irPara("p2");
+    expect(barra()!.id).toBe("processo-painel-p2");
+    expect($("#processo-row-p2")!.className).toContain("bg-accent-dark/10");
+    expect(estado.replaces).toEqual([{}]);
+    expect(estado.rota.query).toEqual({});
+  });
+
+  it("chegando pela URL (ao montar): idem; ao fechar, o foco vai para o botão da linha (não havia clique)", async () => {
+    estado.rota.query = { processo: "p3" };
+    await montarPagina();
+    expect(barra()!.id).toBe("processo-painel-p3");
+    await fecharPeloX();
+    expect(document.activeElement).toBe(botaoDaLinha("p3"));
+  });
+
+  it("de um entregue: troca para a aba Entregues e abre a barra", async () => {
+    await montarPagina();
+    await irPara("e2");
+    expect(barra()!.id).toBe("processo-painel-e2");
+    await fecharPeloX();
+    expect(document.activeElement).toBe($("#btn-toggle-entregue-e2"));
+  });
+
+  it("filtros e busca que escondem o processo são limpos, como antes", async () => {
+    await montarPagina();
+    const input = $<HTMLInputElement>("#processo-search")!;
+    input.value = "Ana";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await assentar();
+    await irPara("p3");
+    expect(input.value).toBe("");
+    expect(barra()!.id).toBe("processo-painel-p3");
+  });
+
+  it("o mesmo id de novo, depois de fechar, abre de novo", async () => {
+    await montarPagina();
+    await irPara("p1");
+    await fecharPeloX();
+    await irPara("p1");
+    expect(barra()!.id).toBe("processo-painel-p1");
+  });
+
+  it("outro id com a barra aberta: troca o conteúdo, uma barra só, e o foco fica DENTRO dela", async () => {
+    await montarPagina();
+    await irPara("p1");
+    await irPara("p3");
+    expect(barras()).toBe(1);
+    expect(barra()!.id).toBe("processo-painel-p3");
+    expect(document.activeElement?.id).toBe("btn-painel-fechar");
+    await fecharPeloX();
+    expect(document.activeElement).toBe(botaoDaLinha("p3"));
+  });
+
+  it.each(CARGOS_QUE_LEEM)("%s: o link abre a barra em somente leitura", async (_nome, user, consultor) => {
+    estado.user = user;
+    estado.consultorNome = consultor;
+    await montarPagina();
+    await irPara("p2");
+    expect(barra()!.id).toBe("processo-painel-p2");
+    expect(controlesDaBarra()).toEqual(["btn-painel-fechar"]);
+  });
+
+  it("id que não existe (ou fora do escopo): avisa, não abre nada e limpa a URL", async () => {
+    await montarPagina();
+    await irPara("nao-existe");
+    expect(barra()).toBeNull();
+    expect(estado.toasts).toContain("Processo não encontrado.");
+    expect(estado.rota.query).toEqual({});
+  });
+});

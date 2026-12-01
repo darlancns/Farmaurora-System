@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ConsultorProcesso, Processo } from "#shared/types/processo";
 import {
-  LIMITE_DETALHES_AUTOMATICOS,
   assinaturaDeResultados,
   avancarAberturaPorBusca,
   calcularAberturaAutomatica,
@@ -17,7 +16,7 @@ import {
   type PassoBusca,
 } from "../../app/utils/processoBusca";
 
-// Busca em Processos (paciente OU pasta) e a abertura automática de grupos e detalhes (regra dos 5).
+// Busca em Processos (paciente OU pasta) e a abertura automática dos grupos. Nenhum processo abre sozinho.
 
 function proc(id: string, consultor: ConsultorProcesso, paciente: string, pasta = "2026 - 100"): Processo {
   return {
@@ -37,12 +36,10 @@ function proc(id: string, consultor: ConsultorProcesso, paciente: string, pasta 
 }
 
 const ids = (lista: readonly Processo[]) => lista.map((p) => p.id);
-const vazio = (): EstadoAbertura => ({ grupos: new Set(), detalhes: new Set() });
-const estado = (grupos: string[], detalhes: string[]): EstadoAbertura => ({
-  grupos: new Set(grupos),
-  detalhes: new Set(detalhes),
-});
-const lista = (e: EstadoAbertura) => ({ grupos: [...e.grupos].sort(), detalhes: [...e.detalhes].sort() });
+const vazio = (): EstadoAbertura => ({ grupos: new Set() });
+const estado = (grupos: string[]): EstadoAbertura => ({ grupos: new Set(grupos) });
+// O objeto INTEIRO (todas as chaves): se voltar a existir qualquer coisa que abra sozinha além dos grupos, os testes acusam.
+const lista = (e: EstadoAbertura) => Object.fromEntries(Object.entries(e).map(([chave, v]) => [chave, [...(v as Set<string>)].sort()]));
 
 describe("normalizarPasta / pastaCombina", () => {
   it("espaços e hífens são ignorados", () => {
@@ -391,42 +388,21 @@ describe("busca por palavras: todos os campos", () => {
   });
 });
 
-describe("calcularAberturaAutomatica — regra dos 5", () => {
+describe("calcularAberturaAutomatica — só os grupos, nenhum processo", () => {
   const mk = (n: number, consultor: ConsultorProcesso = "Dani") =>
     Array.from({ length: n }, (_, i) => proc(`${consultor}-${i}`, consultor, `Paciente ${i}`));
 
-  it("o limite é 5", () => {
-    expect(LIMITE_DETALHES_AUTOMATICOS).toBe(5);
-  });
-
   it("0 resultados: nada abre", () => {
-    expect(calcularAberturaAutomatica([], true)).toEqual({ grupos: [], detalhes: [] });
+    expect(calcularAberturaAutomatica([], true)).toEqual({ grupos: [] });
   });
 
-  it("1 resultado: o grupo e o detalhe abrem", () => {
-    const [p] = mk(1);
-    expect(calcularAberturaAutomatica([p!], true)).toEqual({ grupos: ["Dani"], detalhes: [p!.id] });
+  it("de 1 a 6 resultados: sempre só o grupo (não há mais o abrir-automático de até 5)", () => {
+    for (const n of [1, 5, 6]) expect(calcularAberturaAutomatica(mk(n), true), String(n)).toStrictEqual({ grupos: ["Dani"] });
   });
 
-  it("5 resultados: grupo e os 5 detalhes", () => {
-    const r = mk(5);
-    expect(calcularAberturaAutomatica(r, true)).toEqual({ grupos: ["Dani"], detalhes: ids(r) });
-  });
-
-  it("6 resultados: só o grupo, detalhes fechados", () => {
-    const r = mk(6);
-    expect(calcularAberturaAutomatica(r, true)).toEqual({ grupos: ["Dani"], detalhes: [] });
-  });
-
-  it("vários consultores: abre TODOS os grupos que têm resultado; o total (e não o de cada grupo) decide os detalhes", () => {
+  it("vários consultores: abre TODOS os grupos que têm resultado", () => {
     const r = [...mk(2, "Dani"), ...mk(2, "Bolívar"), ...mk(1, "Flávia")];
-    const auto = calcularAberturaAutomatica(r, true);
-    expect([...auto.grupos].sort()).toEqual(["Bolívar", "Dani", "Flávia"]);
-    expect(auto.detalhes).toHaveLength(5); // total 5 → todos os detalhes
-
-    const seis = [...r, ...mk(1, "Dani").map((p) => ({ ...p, id: "extra" }))];
-    expect(calcularAberturaAutomatica(seis, true).detalhes).toEqual([]);
-    expect([...calcularAberturaAutomatica(seis, true).grupos].sort()).toEqual(["Bolívar", "Dani", "Flávia"]);
+    expect([...calcularAberturaAutomatica(r, true).grupos].sort()).toEqual(["Bolívar", "Dani", "Flávia"]);
   });
 
   it("consultor sem resultado não entra", () => {
@@ -435,10 +411,9 @@ describe("calcularAberturaAutomatica — regra dos 5", () => {
     expect(auto.grupos).not.toContain("Bolívar");
   });
 
-  it("lista plana (cargo consultor) e aba Entregues: sem grupos; só a regra dos 5", () => {
-    const tres = mk(3);
-    expect(calcularAberturaAutomatica(tres, false)).toEqual({ grupos: [], detalhes: ids(tres) });
-    expect(calcularAberturaAutomatica(mk(6), false)).toEqual({ grupos: [], detalhes: [] });
+  it("lista plana (cargo consultor): nada a abrir", () => {
+    expect(calcularAberturaAutomatica(mk(3), false)).toStrictEqual({ grupos: [] });
+    expect(calcularAberturaAutomatica(mk(6), false)).toStrictEqual({ grupos: [] });
   });
 });
 
@@ -460,103 +435,99 @@ describe("avancarAberturaPorBusca — digitar, mudar resultados, limpar", () => 
   const inicio = (e: EstadoAbertura = vazio()): PassoBusca => ({ estado: e, snapshot: null, assinatura: null });
 
   it("sem busca e sem instantâneo: o estado fica como está", () => {
-    const e = estado(["Dani"], ["a"]);
+    const e = estado(["Dani"]);
     const p = passo("", [A], inicio(e));
     expect(p.estado).toBe(e);
     expect(p.snapshot).toBeNull();
     expect(p.assinatura).toBeNull();
   });
 
-  it("primeira digitação: guarda o instantâneo e abre os grupos e detalhes da regra", () => {
-    const antes = estado(["Flávia"], ["z"]);
+  it("primeira digitação: guarda o instantâneo e abre os grupos com resultado", () => {
+    const antes = estado(["Flávia"]);
     const p = passo("maria", [A, B], inicio(antes));
 
-    expect(lista(p.snapshot!)).toEqual({ grupos: ["Flávia"], detalhes: ["z"] });
-    expect(lista(p.estado)).toEqual({ grupos: ["Bolívar", "Dani", "Flávia"], detalhes: ["a", "b"] });
+    expect(lista(p.snapshot!)).toEqual({ grupos: ["Flávia"] });
+    expect(lista(p.estado)).toEqual({ grupos: ["Bolívar", "Dani", "Flávia"] });
   });
 
   it("apagar a busca restaura EXATAMENTE o estado de antes de digitar", () => {
-    const antes = estado(["Flávia"], ["z"]);
+    const antes = estado(["Flávia"]);
     const digitando = passo("maria", [A, B], inicio(antes));
     const limpo = passo("", [A, B, C], digitando);
 
-    expect(lista(limpo.estado)).toEqual({ grupos: ["Flávia"], detalhes: ["z"] });
+    expect(lista(limpo.estado)).toEqual({ grupos: ["Flávia"] });
     expect(limpo.snapshot).toBeNull();
     expect(limpo.assinatura).toBeNull();
   });
 
   it("restaurar vale mesmo depois de escolhas manuais e de vários resultados diferentes", () => {
-    const antes = estado([], []);
+    const antes = estado([]);
     let p = passo("m", [A, B, C], inicio(antes));
-    p = { ...p, estado: estado(["Dani"], []) }; // a pessoa fechou um grupo e um detalhe à mão
+    p = { ...p, estado: estado(["Dani"]) }; // a pessoa fechou um grupo à mão
     p = passo("ma", [A], p);
     p = passo("", [A, B, C], p);
-    expect(lista(p.estado)).toEqual({ grupos: [], detalhes: [] });
+    expect(lista(p.estado)).toEqual({ grupos: [] });
   });
 
   it("o instantâneo é guardado só na PRIMEIRA digitação (não é sobrescrito pelas seguintes)", () => {
-    const antes = estado(["Flávia"], []);
+    const antes = estado(["Flávia"]);
     let p = passo("m", [A, B, C], inicio(antes));
     const snap = p.snapshot;
     p = passo("ma", [A, B], p);
     expect(p.snapshot).toBe(snap);
     p = passo("mar", [A], p);
-    expect(lista(p.snapshot!)).toEqual({ grupos: ["Flávia"], detalhes: [] });
+    expect(lista(p.snapshot!)).toEqual({ grupos: ["Flávia"] });
   });
 
   it("digitar mais uma letra que NÃO muda os resultados mantém as escolhas manuais", () => {
     let p = passo("mar", [A, B], inicio());
-    p = { ...p, estado: estado(["Bolívar"], ["a"]) }; // fechou o grupo Dani e o detalhe de b à mão
+    p = { ...p, estado: estado(["Bolívar"]) }; // fechou o grupo Dani à mão
     const depois = passo("mari", [A, B], p); // mesmos resultados
     expect(depois.estado).toBe(p.estado);
-    expect(lista(depois.estado)).toEqual({ grupos: ["Bolívar"], detalhes: ["a"] });
+    expect(lista(depois.estado)).toEqual({ grupos: ["Bolívar"] });
   });
 
   it("quando o conjunto de resultados MUDA, a regra automática é reaplicada (escolhas manuais caem)", () => {
     let p = passo("mar", [A, B, C], inicio());
-    p = { ...p, estado: estado([], []) }; // fechou tudo à mão
+    p = { ...p, estado: estado([]) }; // fechou tudo à mão
     const depois = passo("mari", [A, C], p);
-    expect(lista(depois.estado)).toEqual({ grupos: ["Dani"], detalhes: ["a", "c"] });
+    expect(lista(depois.estado)).toEqual({ grupos: ["Dani"] });
   });
 
   it("reaplicar não fecha grupos que já estavam abertos e não têm resultado agora", () => {
-    let p = passo("mar", [A, B], inicio(estado(["Flávia"], [])));
+    let p = passo("mar", [A, B], inicio(estado(["Flávia"])));
     p = passo("alves", [A], p);
     expect([...p.estado.grupos].sort()).toEqual(["Bolívar", "Dani", "Flávia"]);
-    expect([...p.estado.detalhes]).toEqual(["a"]); // os detalhes seguem exatamente a regra
   });
 
-  it("passar de 5 para 6 resultados fecha os detalhes; voltar a 5 abre de novo", () => {
+  it("passar de 5 para 6 resultados e voltar: sempre só os grupos", () => {
     const cinco = Array.from({ length: 5 }, (_, i) => proc(`p${i}`, "Dani", `Maria ${i}`));
     const seis = [...cinco, proc("p5", "Dani", "Maria 5")];
     let p = passo("maria", cinco, inicio());
-    expect(p.estado.detalhes.size).toBe(5);
-    p = passo("maria", seis, p);
-    expect(p.estado.detalhes.size).toBe(0);
-    expect([...p.estado.grupos]).toEqual(["Dani"]);
-    p = passo("maria", cinco, p);
-    expect(p.estado.detalhes.size).toBe(5);
+    for (const conjunto of [seis, cinco]) {
+      p = passo("maria", conjunto, p);
+      expect(lista(p.estado)).toEqual({ grupos: ["Dani"] });
+    }
   });
 
   it("zero resultados é um conjunto como outro qualquer (e restaura ao limpar)", () => {
-    const antes = estado(["Dani"], ["a"]);
+    const antes = estado(["Dani"]);
     let p = passo("zzz", [], inicio(antes));
-    expect(lista(p.estado)).toEqual({ grupos: ["Dani"], detalhes: [] });
+    expect(lista(p.estado)).toEqual({ grupos: ["Dani"] });
     p = passo("", [], p);
-    expect(lista(p.estado)).toEqual({ grupos: ["Dani"], detalhes: ["a"] });
+    expect(lista(p.estado)).toEqual({ grupos: ["Dani"] });
   });
 
   it("termo só de espaços conta como sem busca", () => {
-    const antes = estado(["Dani"], []);
+    const antes = estado(["Dani"]);
     let p = passo("a", [A], inicio(antes));
     p = passo("   ", [A, B, C], p);
-    expect(lista(p.estado)).toEqual({ grupos: ["Dani"], detalhes: [] });
+    expect(lista(p.estado)).toEqual({ grupos: ["Dani"] });
   });
 
-  it("aba Entregues / lista plana: só detalhes", () => {
-    const antes = estado([], []);
-    const p = passo("maria", [A, B], inicio(antes), false);
-    expect(lista(p.estado)).toEqual({ grupos: [], detalhes: ["a", "b"] });
+  it("lista plana: nada a abrir", () => {
+    const p = passo("maria", [A, B], inicio(estado([])), false);
+    expect(lista(p.estado)).toEqual({ grupos: [] });
   });
 
   it("a assinatura identifica o conjunto (e o modo), não o texto", () => {
@@ -566,7 +537,7 @@ describe("avancarAberturaPorBusca — digitar, mudar resultados, limpar", () => 
   });
 });
 
-describe("abertura automática com a busca por palavras (só a busca antiga abre o detalhe)", () => {
+describe("abertura automática com a busca por palavras: só os grupos", () => {
   const fedex = (id: string, consultor: ConsultorProcesso, paciente: string): Processo => ({
     ...proc(id, consultor, paciente),
     companhiaAerea: "FedEx",
@@ -574,56 +545,25 @@ describe("abertura automática com a busca por palavras (só a busca antiga abre
   const maria = fedex("m", "Dani", "Maria Alves"); // a busca antiga acha por "maria"
   const outro = fedex("o", "Bolívar", "Pedro Costa"); // só a busca por palavras acha por "fedex"
 
-  it('"fedex": a lista aparece (grupos abrem) mas nenhum detalhe abre sozinho', () => {
-    const termo = criarTermoBusca("fedex")!;
-    const auto = calcularAberturaAutomatica([maria, outro], true, termo);
-    expect([...auto.grupos].sort()).toEqual(["Bolívar", "Dani"]);
-    expect(auto.detalhes).toEqual([]);
+  it("o que casa continua igual: 'fedex' só pelas palavras; 'maria' também pela busca antiga", () => {
+    expect(processoCombinaBuscaAntiga(maria, criarTermoBusca("fedex")!)).toBe(false);
+    expect(processoCombinaPorPalavras(maria, criarTermoBusca("fedex")!)).toBe(true);
+    expect(processoCombinaBuscaAntiga(maria, criarTermoBusca("maria")!)).toBe(true);
+    expect(filtrarPorBusca([maria, outro], "fedex").map((p) => p.id)).toEqual(["m", "o"]);
   });
 
-  it("o detalhe só abre para quem a busca antiga também acha (paciente, pasta, Nº Ordem)", () => {
-    const termo = criarTermoBusca("maria")!;
-    const comFedex = { ...maria, companhiaAerea: "FedEx" };
-    expect(calcularAberturaAutomatica([comFedex], true, termo).detalhes).toEqual(["m"]);
-    // Pasta e PO (busca antiga) continuam abrindo o detalhe.
-    const p = { ...proc("p", "Dani", "Ana", "2026 - 430"), numeroPo: "PO26-10-0471" };
-    expect(calcularAberturaAutomatica([p], true, criarTermoBusca("2026-430")!).detalhes).toEqual(["p"]);
-    expect(calcularAberturaAutomatica([p], true, criarTermoBusca("26100471")!).detalhes).toEqual(["p"]);
-  });
-
-  it("misto: com até 5 resultados abre só o detalhe de quem a busca antiga acha; com 6+ nenhum", () => {
-    const misto = [
-      proc("a", "Dani", "Fedex Silva"), // paciente tem "fedex": a busca antiga acha
-      fedex("b", "Dani", "Pedro Costa"), // só pelas palavras
-    ];
-    const termo = criarTermoBusca("fedex")!;
-    expect(calcularAberturaAutomatica(misto, true, termo).detalhes).toEqual(["a"]);
-    const muitos = [...misto, ...Array.from({ length: 4 }, (_, i) => fedex(`x${i}`, "Dani", `Outro ${i}`))];
-    expect(calcularAberturaAutomatica(muitos, true, termo).detalhes).toEqual([]);
-  });
-
-  it("sem termo (uso antigo), a regra dos 5 vale para todos, como antes", () => {
-    expect(calcularAberturaAutomatica([maria, outro], true).detalhes).toEqual(["m", "o"]);
-  });
-
-  it("avancarAberturaPorBusca: buscar por 'fedex' não abre detalhes; buscar por 'maria' abre", () => {
+  it("achado pela busca antiga (paciente, pasta, PO) ou só pelas palavras: nada abre além dos grupos", () => {
     const passo = (termo: string, encontrados: Processo[]) =>
       avancarAberturaPorBusca({ termo, encontrados, agrupado: true, atual: vazio(), snapshot: null, assinatura: null });
-    const porFedex = passo("fedex", [maria, outro]);
-    expect(lista(porFedex.estado)).toEqual({ grupos: ["Bolívar", "Dani"], detalhes: [] });
-    const porMaria = passo("maria", [maria]);
-    expect(lista(porMaria.estado)).toEqual({ grupos: ["Dani"], detalhes: ["m"] });
+    expect(lista(passo("fedex", [maria, outro]).estado)).toEqual({ grupos: ["Bolívar", "Dani"] });
+    for (const termo of ["maria", "2026-100"]) expect(lista(passo(termo, [maria]).estado), termo).toEqual({ grupos: ["Dani"] });
   });
 
-  it("a assinatura muda quando o mesmo conjunto passa a ser achado só pelas palavras", () => {
-    const pelaAntiga = assinaturaDeResultados([maria], true, criarTermoBusca("maria")!);
-    const soPalavras = assinaturaDeResultados([maria], true, criarTermoBusca("fedex")!);
-    expect(pelaAntiga).not.toBe(soPalavras);
-    // mesmo conjunto e mesma situação: mesma assinatura (as escolhas manuais continuam valendo)
-    expect(assinaturaDeResultados([maria], true, criarTermoBusca("mari")!)).toBe(
-      assinaturaDeResultados([maria], true, criarTermoBusca("maria")!),
-    );
-    // sem termo, o formato de sempre
+  it("a assinatura depende só do conjunto e do modo: o mesmo conjunto achado de outro jeito não reaplica a regra", () => {
+    let p = avancarAberturaPorBusca({ termo: "maria", encontrados: [maria], agrupado: true, atual: vazio(), snapshot: null, assinatura: null });
+    p = { ...p, estado: estado([]) }; // fechou o grupo à mão
+    const depois = avancarAberturaPorBusca({ termo: "fedex", encontrados: [maria], agrupado: true, atual: p.estado, snapshot: p.snapshot, assinatura: p.assinatura });
+    expect(lista(depois.estado)).toEqual({ grupos: [] });
     expect(assinaturaDeResultados([maria], true)).toBe("g:m");
   });
 });

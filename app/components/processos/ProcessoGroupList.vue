@@ -20,7 +20,7 @@ const props = withDefaults(
     focoId?: string;
     // Processo com a barra lateral aberta: a linha dele fica marcada.
     selecionadoId?: string;
-    // Estado de abertura (grupos e detalhes) controlado pela página — é ele que abre sozinho ao buscar.
+    // Grupos abertos, controlados pela página — é ela que os abre sozinha ao buscar.
     // Sem ele a lista cuida do próprio estado (tudo recolhido no começo), como sempre.
     abertura?: AberturaPorBusca;
     // Pasta → quantos processos a têm, sobre TODOS os carregados (Andamento + Entregues), nunca só os filtrados pela
@@ -56,10 +56,7 @@ function grupoAberto(consultor: string): boolean {
 }
 
 function toggleGroup(group: ProcessoGroup): void {
-  controle.value.alternarGrupo(
-    group.consultor,
-    group.processos.map((processo) => processo.id),
-  );
+  controle.value.alternarGrupo(group.consultor);
 }
 
 watch(

@@ -7,6 +7,7 @@ import type { Processo } from "#shared/types/processo";
 import ProcessoDeliveredList from "../../app/components/processos/ProcessoDeliveredList.vue";
 import ProcessoDetail from "../../app/components/processos/ProcessoDetail.vue";
 import ProcessoFormModal from "../../app/components/processos/ProcessoFormModal.vue";
+import ProcessoPainel from "../../app/components/processos/ProcessoPainel.vue";
 import ProcessoRow from "../../app/components/processos/ProcessoRow.vue";
 import { contarProcessosPorPasta } from "../../app/utils/remessaNaLinha";
 import { montarTextoAvisoChegada } from "../../shared/utils/avisoChegada";
@@ -120,6 +121,19 @@ describe("Detalhe (ProcessoDetail)", () => {
     expect(rotulos).not.toContain("Ordem");
     expect(rotulos.filter((r) => r === "Nº Ordem")).toHaveLength(1);
     expect(rotulos.filter((r) => r === "PO")).toHaveLength(1);
+  });
+});
+
+describe("Barra lateral (a tela que a Lista abre no lugar do detalhe)", () => {
+  it.each([false, true])("somente leitura %s: o PO e 'Ordem N' aparecem uma vez, sem 'Remessa' em texto, title ou aria-label", (readonly) => {
+    const p = proc();
+    const el = montar(
+      defineComponent({ render: () => h(ProcessoPainel, { processo: p, readonly, contagemPasta: contarProcessosPorPasta([p]) }) }),
+    );
+    expect(texto(el.querySelector("#painel-pasta-po"))).toBe("Pasta 2026 - 100 · PO26-10-0471");
+    expect(texto(el.querySelector("#painel-ordem"))).toBe("Ordem 3");
+    expect(texto(el).split("PO26-10-0471")).toHaveLength(2);
+    expect(visivel(el)).not.toMatch(SEM_REMESSA);
   });
 });
 

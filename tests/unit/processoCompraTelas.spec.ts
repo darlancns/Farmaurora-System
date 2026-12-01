@@ -295,7 +295,8 @@ describe("linha fechada da Lista — desktop", () => {
 });
 
 describe("linha fechada de Entregues", () => {
-  const resumo = (el: HTMLElement) => texto(el.querySelector("#btn-toggle-entregue-p1")!.nextElementSibling!.children[1]!);
+  // A linha de resumo (a 2ª, abaixo do nome) agora fica dentro do botão do nome e tem id próprio.
+  const resumo = (el: HTMLElement) => texto(el.querySelector("#btn-toggle-entregue-p1 #entregue-resumo-p1"));
 
   it.each([
     ["sem PO", {}, "FARMAURORA · Compra nacional"],
@@ -316,10 +317,25 @@ describe("linha fechada de Entregues", () => {
     expect(el.querySelector("#entregue-compra-p1")).toBeNull();
   });
 
-  it("o detalhe aberto em Entregues mostra o campo Compra só na Nacional", async () => {
-    const el = entregues(proc({ compra: "nacional" }));
-    el.querySelector<HTMLButtonElement>("#btn-toggle-entregue-p1")!.click();
-    await nextTick();
-    expect(texto(el.querySelector("#detalhe-compra-p1"))).toBe("Nacional");
+  it("o clique no nome abre este processo e a barra dele mostra \"Compra nacional\" só na Nacional (também em somente leitura)", async () => {
+    for (const compra of ["nacional", "importacao"] as const) {
+      let aberto: Processo | undefined;
+      const el = montar(ProcessoDeliveredList, {
+        processos: [proc({ compra, status: "entregue", ...COM_OS_DOIS })],
+        onAbrir: (x: Processo) => (aberto = x),
+      });
+      el.querySelector<HTMLButtonElement>("#btn-toggle-entregue-p1")!.click();
+      await nextTick();
+      expect(aberto?.id, compra).toBe("p1");
+      for (const readonly of [false, true]) {
+        const barra = montar(ProcessoPainel, { processo: aberto!, readonly, contagemPasta: contarProcessosPorPasta([aberto!]) });
+        if (compra === "nacional") expect(texto(barra.querySelector("#painel-compra")), String(readonly)).toBe("Compra nacional");
+        else expect(barra.querySelector("#painel-compra"), String(readonly)).toBeNull();
+        expect(texto(barra.querySelector("#painel-pasta-po"))).toBe(`Pasta ${PASTA} · ${PO}`);
+        montados.pop()!.unmount();
+        barra.remove();
+      }
+      desmontarTudo();
+    }
   });
 });

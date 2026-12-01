@@ -62,6 +62,7 @@ const cabecalhoDoGrupo = (el: HTMLElement, consultor: string) =>
     b.textContent?.includes(consultor),
   )!;
 const botaoDaLinha = (el: HTMLElement, id: string) => el.querySelector<HTMLButtonElement>(`#btn-linha-processo-${id}`)!;
+const texto = (el: Element | null) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const marcadas = (el: HTMLElement) =>
   Array.from(el.querySelectorAll("[data-selecionada='true']")).map((n) => n.id.replace("processo-row-", ""));
 
@@ -440,60 +441,116 @@ describe("ProcessoDeliveredList (aba Entregues)", () => {
     proc("e2", "Dani", "Mariana Costa", { status: "entregue" }),
     proc("e3", "Bolívar", "Carlos Dias", { status: "entregue" }),
   ];
+  const nome = (el: HTMLElement, id: string) => el.querySelector<HTMLButtonElement>(`#btn-toggle-entregue-${id}`)!;
 
-  it("buscar abre os detalhes dos encontrados (≤ 5); apagar restaura", async () => {
+  function lista(props: () => Record<string, unknown>) {
+    const pedidos: Array<[string, string]> = [];
+    const el = montar(
+      defineComponent({
+        render: () =>
+          h(ProcessoDeliveredList, {
+            processos: entregues,
+            ...props(),
+            onAbrir: (x: Processo) => pedidos.push(["abrir", x.id]),
+            onEdit: (x: Processo) => pedidos.push(["edit", x.id]),
+            onDelete: (id: string) => pedidos.push(["delete", id]),
+            onPatch: (id: string) => pedidos.push(["patch", id]),
+          }),
+      }),
+    );
+    return { el, pedidos };
+  }
+
+  it("buscar só filtra a lista: nada abre sozinho; apagar traz todos de volta", async () => {
     const termo = ref("");
     const encontrados = computed(() => filtrarPorBusca(entregues, termo.value));
-    const abertura = useAberturaPorBusca({
-      termo: () => termo.value,
-      encontrados: () => encontrados.value,
-      agrupado: () => false,
-    });
-    const el = montar(
-      defineComponent({ render: () => h(ProcessoDeliveredList, { processos: encontrados.value, abertura }) }),
-    );
-    expect(detalhes(el)).toEqual([]);
+    const { el, pedidos } = lista(() => ({ processos: encontrados.value }));
+    const naTela = () => Array.from(el.querySelectorAll("[id^='processo-delivered-e']")).map((n) => n.id.replace("processo-delivered-", "")).sort();
 
-    // abre um à mão ANTES de buscar
-    el.querySelector<HTMLButtonElement>("#btn-toggle-entregue-e3")!.click();
-    await nextTick();
-    expect(detalhes(el)).toEqual(["e3"]);
-
-    termo.value = "maria";
-    await nextTick();
-    expect(detalhes(el).sort()).toEqual(["e1", "e2"]);
-
+    for (const digitado of ["maria", "dias"]) {
+      termo.value = digitado;
+      await nextTick();
+      expect(naTela().length, digitado).toBeGreaterThan(0);
+      expect(detalhes(el), digitado).toEqual([]);
+      expect(marcadas(el), digitado).toEqual([]);
+      expect(pedidos, digitado).toEqual([]);
+    }
     termo.value = "";
     await nextTick();
-    expect(detalhes(el)).toEqual(["e3"]);
+    expect(naTela()).toEqual(["e1", "e2", "e3"]);
   });
 
-  it("mais de 5 resultados: nenhum detalhe abre", async () => {
-    const muitos = Array.from({ length: 6 }, (_, i) => proc(`m${i}`, "Dani", `Maria ${i}`, { status: "entregue" }));
-    const termo = ref("");
-    const encontrados = computed(() => filtrarPorBusca(muitos, termo.value));
-    const abertura = useAberturaPorBusca({
-      termo: () => termo.value,
-      encontrados: () => encontrados.value,
-      agrupado: () => false,
-    });
+  it("clicar no NOME pede para abrir o processo (com o foco no botão antes); nada se expande", async () => {
+    let focadoAoPedir: Element | null = null;
+    const pedidos: string[] = [];
     const el = montar(
-      defineComponent({ render: () => h(ProcessoDeliveredList, { processos: encontrados.value, abertura }) }),
+      defineComponent({
+        render: () =>
+          h(ProcessoDeliveredList, {
+            processos: entregues,
+            onAbrir: (x: Processo) => {
+              focadoAoPedir = document.activeElement;
+              pedidos.push(x.id);
+            },
+          }),
+      }),
     );
-    termo.value = "maria";
+    expect(texto(nome(el, "e1"))).toContain("Maria Alves"); // o nome está DENTRO do botão
+    nome(el, "e1").click();
     await nextTick();
+    expect(focadoAoPedir).toBe(nome(el, "e1"));
+    nome(el, "e1").click();
+    await nextTick();
+    expect(pedidos).toEqual(["e1", "e1"]);
     expect(detalhes(el)).toEqual([]);
+    expect(nome(el, "e1").getAttribute("aria-haspopup")).toBe("dialog");
+    expect(nome(el, "e1").hasAttribute("aria-expanded")).toBe(false);
+    expect(nome(el, "e1").hasAttribute("aria-controls")).toBe(false);
+    expect(nome(el, "e1").getAttribute("aria-label")).toBe("Abrir processo de Maria Alves");
+    const resumo = el.querySelector(`#${nome(el, "e1").getAttribute("aria-describedby")}`)!;
+    expect(texto(resumo)).toContain("FARMAURORA");
+    expect(nome(el, "e1").getAttribute("data-linha-processo")).toBe("e1");
   });
 
-  it("sem o estado do pai (uso antigo): o botão de seta abre e fecha", async () => {
-    const el = montar(defineComponent({ render: () => h(ProcessoDeliveredList, { processos: entregues }) }));
-    const botao = () => el.querySelector<HTMLButtonElement>("#btn-toggle-entregue-e1")!;
+  it("Pagamento, Editar e Excluir da linha continuam e NÃO abrem o processo", async () => {
+    const { el, pedidos } = lista(() => ({}));
+    el.querySelector<HTMLButtonElement>("#select-pagamento-e1")!.click();
+    await nextTick();
+    Array.from(el.querySelectorAll<HTMLElement>("#select-pagamento-e1-listbox [role='option']"))
+      .find((o) => o.textContent?.trim() === "Pago")!
+      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await nextTick();
+    el.querySelector<HTMLButtonElement>("#btn-edit-processo-entregue-e1")!.click();
+    el.querySelector<HTMLButtonElement>("#btn-delete-processo-entregue-e1")!.click();
+    await nextTick();
+    Array.from(document.querySelectorAll<HTMLButtonElement>("[data-overlay='modal'] button"))
+      .find((b) => b.textContent?.trim() === "Sim, excluir")!
+      .click();
+    await nextTick();
+    expect(pedidos).toEqual([
+      ["patch", "e1"],
+      ["edit", "e1"],
+      ["delete", "e1"],
+    ]);
+  });
 
-    botao().click();
+  it("a linha do processo aberto fica marcada (só ela)", async () => {
+    const aberto = ref("");
+    const { el } = lista(() => ({ selecionadoId: aberto.value }));
+    expect(marcadas(el)).toEqual([]);
+    aberto.value = "e2";
     await nextTick();
-    expect(detalhes(el)).toEqual(["e1"]);
-    botao().click();
-    await nextTick();
-    expect(detalhes(el)).toEqual([]);
+    expect(Array.from(el.querySelectorAll("[data-selecionada='true']")).map((n) => n.id)).toEqual(["processo-delivered-e2"]);
+    expect(el.querySelector("#processo-delivered-e2")!.className).toContain("bg-accent-dark/10");
+    expect(el.querySelector("#processo-delivered-e1")!.className).not.toContain("bg-accent-dark/10");
+    expect(nome(el, "e2").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("HTML válido e sem blocos dentro do botão do nome; somente leitura: o nome é o único botão da linha", () => {
+    const { el } = lista(() => ({}));
+    expect(el.querySelectorAll("button button, button a, a button, button input, button select, button div, button p")).toHaveLength(0);
+    document.body.innerHTML = "";
+    const leitura = lista(() => ({ readonly: true })).el;
+    expect(Array.from(leitura.querySelectorAll("#processo-delivered-e1 button")).map((b) => b.id)).toEqual(["btn-toggle-entregue-e1"]);
   });
 });

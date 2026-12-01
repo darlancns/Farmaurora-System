@@ -268,6 +268,26 @@ describe("painel", () => {
     expect(el.querySelector("#painel-bloco-entrega")!.contains(pg)).toBe(true);
   });
 
+  it("componente em SOMENTE LEITURA (a barra de quem só lê, aberta pela Lista): a Data de entrega e os dois controles continuam", () => {
+    const p = proc({ ...FORMAL, pagamentoTransportadora: "pendente", dirProtocolo: "dir_no_drive" });
+    const el = montar(defineComponent({ render: () => h(ProcessoPainel, { processo: p, readonly: true, contagemPasta: new Map() }) }));
+    expect(texto(el.querySelector("#painel-data-entrega"))).toBe("20/11/2026");
+    const pg = el.querySelector<HTMLElement>("#painel-pagamento-transportadora")!;
+    const dir = el.querySelector<HTMLElement>("#painel-dir-protocolo")!;
+    expect(texto(pg)).toBe("AJC pendente");
+    expect(pg.className).toContain("text-[#7a5a12]");
+    expect(texto(dir)).toBe("DIR no Drive");
+    expect(dir.className).toContain("text-[#1d6234]");
+    expect(texto(pg.closest("div[title]")!.parentElement)).toContain("Pagamento da transportadora");
+    expect(texto(el.querySelector("#painel-bloco-envio"))).toContain("DIR e Protocolo");
+  });
+
+  it("componente: fora de Entregue, mesmo com AJC pendente gravado, a barra não mostra controle", () => {
+    const el = painel(proc({ status: "liberado", ...AIR_AJC }));
+    expect(el.querySelector("#painel-pagamento-transportadora")).toBeNull();
+    expect(el.querySelector("#painel-dir-protocolo")).toBeNull();
+  });
+
   it("componente: Entregue antigo e outros status não mostram controles nem data de entrega", () => {
     const antigo = painel(proc({ datas: {} }));
     expect(antigo.querySelector("#painel-data-entrega")).toBeNull();
@@ -332,11 +352,17 @@ describe("aba Entregues: coluna da data", () => {
     expect(ids).toEqual(["cedo", "tarde"]);
   });
 
-  it("expandir um item mostra os controles no detalhe", async () => {
-    const el = lista([proc({ id: "a", ...AIR_AJC })]);
+  it("clicar no nome abre este processo, e a barra dele mostra os controles", async () => {
+    let aberto: Processo | undefined;
+    const el = montar(
+      defineComponent({
+        render: () => h(ProcessoDeliveredList, { processos: [proc({ id: "a", ...AIR_AJC })], onAbrir: (x: Processo) => (aberto = x) }),
+      }),
+    );
     el.querySelector<HTMLButtonElement>("#btn-toggle-entregue-a")!.click();
     await nextTick();
-    expect(texto(el.querySelector("#detalhe-pagamento-transportadora-a"))).toBe("AJC pendente");
+    expect(aberto?.id).toBe("a");
+    expect(texto(painel(aberto!).querySelector("#painel-pagamento-transportadora"))).toBe("AJC pendente");
   });
 });
 
