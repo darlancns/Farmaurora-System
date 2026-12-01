@@ -1,6 +1,9 @@
--- A APLICAR MANUALMENTE EM PRODUÇÃO (protocolo de dados: conferência, backup, ensaio, autorização da Cris). Aplicar ANTES de publicar o código das Etapas 3 a 5.
--- (Quem escreveu este arquivo NÃO o executou em banco nenhum. Depois de aplicado, trocar esta primeira linha por "JÁ APLICADA
--- ... NÃO REAPLICAR", como nas demais.)
+-- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 01/12/2026; NÃO REAPLICAR.
+-- (Aplicada por volta das 16h10, com o SQL deste arquivo, após conferência, backup em backups.follow_up_bkp_20261201_1605,
+-- ensaio com desfazer e conferência pós-aplicação: tabela vazia, 13 colunas, 6 constraints, RLS ligado sem policies, anon e
+-- authenticated sem acesso; bucket processos-documentos privado, 26214400 bytes, sem restrição de tipo e sem policy em
+-- storage.objects. O arquivo existe para o repositório ficar fiel ao banco: é idempotente, mas não há motivo para rodá-lo de
+-- novo em produção.)
 --
 -- Follow-Up: documentos anexados a um processo. Cria:
 --  - public.follow_up_documentos: o índice dos arquivos (um registro por arquivo). O arquivo em si fica no Storage.
@@ -36,7 +39,8 @@
 -- nem apaga nada que já existia. Se já houver um bucket processos-documentos DIFERENTE do esperado (público, outro limite ou
 -- com restrição de tipo), a migration NÃO o altera: ela PARA com erro, para ser conferido à mão.
 --
--- Por que o banco vem ANTES do código: sem a tabela e o bucket, enviar e listar documentos falha.
+-- Por que o banco vem ANTES do código: sem a tabela e o bucket, enviar e listar documentos falha. Essa parte JÁ FOI FEITA
+-- (01/12/2026): o banco está pronto para o código das Etapas 3 a 5.
 --
 -- Backup: ATENÇÃO, o backup do banco NÃO cobre os arquivos do Storage (guarda só os registros sobre eles), e o plano Free não
 -- tem backup diário. Um arquivo apagado do bucket não volta.

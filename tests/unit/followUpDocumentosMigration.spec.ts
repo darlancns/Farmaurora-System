@@ -52,10 +52,20 @@ describe("migration dos documentos do processo: arquivo e cabeçalho", () => {
     expect(carimbos.filter((c) => c === ARQUIVO.slice(0, 14))).toHaveLength(1);
   });
 
-  it("a 1ª linha manda aplicar à mão, com o protocolo, ANTES do código das Etapas 3 a 5", () => {
-    expect(bruto.split(/\r?\n/)[0]).toBe(
-      "-- A APLICAR MANUALMENTE EM PRODUÇÃO (protocolo de dados: conferência, backup, ensaio, autorização da Cris). Aplicar ANTES de publicar o código das Etapas 3 a 5.",
-    );
+  it("o cabeçalho diz que JÁ FOI APLICADA em 01/12/2026 e que NÃO se reaplica, com o backup, o ensaio e a conferência", () => {
+    const linhas = bruto.split(/\r?\n/);
+    expect(linhas[0]).toBe("-- JÁ APLICADA MANUALMENTE EM PRODUÇÃO EM 01/12/2026; NÃO REAPLICAR.");
+    // O cabeçalho num texto só, sem o "--" e as quebras de linha.
+    const texto = comentarios.replace(/^--\s?/gm, "").replace(/\s+/g, " ");
+    expect(texto).toContain("backup em backups.follow_up_bkp_20261201_1605");
+    expect(texto).toContain("ensaio com desfazer e conferência pós-aplicação");
+    expect(texto).toContain("tabela vazia, 13 colunas, 6 constraints, RLS ligado sem policies");
+    expect(texto).toContain("não há motivo para rodá-lo de novo em produção");
+    // O "banco antes do código" fica, agora dito como feito.
+    expect(texto).toContain("Por que o banco vem ANTES do código");
+    expect(texto).toContain("Essa parte JÁ FOI FEITA (01/12/2026)");
+    // Nada sobra do cabeçalho de "ainda por aplicar".
+    expect(bruto).not.toMatch(/A APLICAR MANUALMENTE|NÃO o executou|Depois de aplicado, trocar/);
   });
 
   it("ensina a desfazer: a tabela por SQL; o bucket só se VAZIO, pelo painel ou API, nunca por SQL", () => {
