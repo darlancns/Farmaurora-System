@@ -34,6 +34,7 @@ const ORDEM_ESPERADA = [
   "pf-pasta",
   "pf-numero-po",
   "pf-numero-remessa",
+  "pf-compra",
   "pf-numero-processo",
   "pf-medicamento-quantidade-0",
   "pf-medicamento-nome-0",
@@ -112,7 +113,7 @@ describe("Formulário de processo — ordem dos campos no DOM", () => {
     }
   });
 
-  it("linha 1 = Paciente / Pasta / PO; linha 2 = Nº Ordem / Nº do processo; só depois vêm os Medicamentos", async () => {
+  it("linha 1 = Paciente / Pasta / PO; linha 2 = Nº Ordem / Compra / Nº do processo; só depois vêm os Medicamentos", async () => {
     const el = abrir();
     await nextTick();
     const linha = (id: string) => el.querySelector(`#${id}`)!.closest("#processo-form > div > div")!;
@@ -122,6 +123,7 @@ describe("Formulário de processo — ordem dos campos no DOM", () => {
     expect(linha1.querySelector("#pf-numero-remessa")).toBeNull(); // o Nº Ordem saiu da linha 1
     const linha2 = linha("pf-numero-remessa");
     expect(linha2).not.toBe(linha1);
+    expect(linha("pf-compra")).toBe(linha2);
     expect(linha("pf-numero-processo")).toBe(linha2);
     expect(linha1.compareDocumentPosition(linha2) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // O Nº do processo NÃO está mais no lugar antigo (grupo Empresa / Responsável / Consultor / Fornecedor e abaixo).
@@ -165,15 +167,30 @@ describe("Formulário de processo — ordem dos campos no DOM", () => {
     }
   });
 
-  it("linha 2: Nº Ordem com 5rem e Nº do processo com TODO o resto da linha (sem teto de largura em nenhuma faixa)", async () => {
+  it("linha 2: Nº Ordem 5rem, Compra 8,5rem (8rem em lg+) e Nº do processo com TODO o resto (sem teto); abaixo de sm ele vai para a linha de baixo", async () => {
     const el = abrir();
     await nextTick();
     const linha2 = el.querySelector("#pf-numero-remessa")!.closest("#processo-form > div > div")!;
     const classes = (linha2.getAttribute("class") ?? "").split(/\s+/);
-    // Uma única definição de colunas (vale em todas as larguras): 5rem | o resto. Nenhuma variante com teto (minmax(0,Nrem)).
-    expect(classes.filter((c) => c.includes("grid-cols-"))).toEqual(["grid-cols-[5rem_minmax(0,1fr)]"]);
+    // Trilhas FIXAS (nada de "auto"): 5rem | Compra | o resto. Só a coluna da Compra muda em lg+ (fonte menor). Nenhuma variante
+    // com teto (minmax(0,Nrem)).
+    expect(classes.filter((c) => c.includes("grid-cols-"))).toEqual([
+      "grid-cols-[5rem_8.5rem_minmax(0,1fr)]",
+      "lg:grid-cols-[5rem_8rem_minmax(0,1fr)]",
+    ]);
+    // Celular (abaixo de sm): o 3º filho (o Nº do processo) ocupa a linha inteira de baixo. A regra é do CONTÊINER, é o único
+    // col-span dele e vale só abaixo de sm; o gap-y separa as duas linhas.
+    expect(classes.filter((c) => c.includes("col-span"))).toEqual(["max-sm:[&>*:nth-child(3)]:col-span-full"]);
+    expect(classes).toContain("gap-y-3.5");
+    expect([...linha2.children].map((c) => c.querySelector("[id]")!.id)).toEqual(["pf-numero-remessa", "pf-compra", "pf-numero-processo"]);
+    // Nenhuma das três células leva largura, col-span ou order (as variantes [&_...] do SELECT_CAMPO_CLASS são do botão e da
+    // lista do select, não da célula).
+    for (const celula of linha2.children) {
+      const cls = (celula.getAttribute("class") ?? "").split(/\s+/).filter((c) => c !== "" && !c.includes("[&"));
+      expect(cls.filter((c) => /(^|:)(min-w|max-w|w|basis)-|col-span|col-start|col-end|(^|[:!])-?order-/.test(c)), celula.innerHTML.slice(0, 60)).toEqual([]);
+    }
     expect(linha2.getAttribute("class")).not.toMatch(/minmax\(0,\d+(\.\d+)?(rem|px)\)/);
-    // O Nº do processo é a 2ª coluna: nenhum max-w/w-* no próprio campo nem no contêiner dele.
+    // O Nº do processo é a 3ª coluna: nenhum max-w/w-* no próprio campo nem no contêiner dele.
     const campo = linha2.querySelector("#pf-numero-processo")!;
     for (const n of [campo, campo.parentElement!]) {
       const cls = (n.getAttribute("class") ?? "").split(/\s+/);
@@ -283,7 +300,7 @@ describe("Formulário de processo — ordem dos campos no DOM", () => {
     for (const id of DATAS) expect(blocoDe(id), id).toBe("Datas");
     // Fora de qualquer bloco: a linha 1, o grupo de selects, Nº do processo e Status/Pagamento.
     for (const id of [
-      "pf-paciente", "pf-pasta", "pf-numero-po", "pf-numero-remessa", "pf-empresa", "pf-responsavel", "pf-consultor",
+      "pf-paciente", "pf-pasta", "pf-numero-po", "pf-numero-remessa", "pf-compra", "pf-empresa", "pf-responsavel", "pf-consultor",
       "pf-fornecedor", "pf-numero-processo", "pf-status", "pf-status-pagamento",
     ]) {
       expect(el.querySelector(`#${id}`)!.closest("fieldset"), id).toBeNull();

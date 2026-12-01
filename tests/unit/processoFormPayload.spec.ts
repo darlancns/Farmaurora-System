@@ -18,6 +18,7 @@ function emptyForm(): ProcessoFormState {
   return {
     paciente: "",
     numeroRemessa: "1",
+    compra: "importacao",
     pasta: "",
     empresa: "FARMAURORA",
     consultor: "",
@@ -158,6 +159,7 @@ describe("buildBasePayload", () => {
       ...emptyForm(),
       paciente: "  Maria Silva  ",
       numeroRemessa: "2",
+      compra: "importacao",
       pasta: "2026 - 234",
       empresa: "FARMAURORA",
       consultor: "André Vitório",
@@ -180,6 +182,7 @@ describe("buildBasePayload", () => {
     expect(payload).toEqual({
       paciente: "Maria Silva",
       numeroRemessa: 2,
+      compra: "importacao",
       pasta: "2026 - 234",
       empresa: "FARMAURORA",
       consultor: "André Vitório",

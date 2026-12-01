@@ -28,6 +28,7 @@ function buildFullDTO(): NewProcessoDTO {
     statusPagamento: "pendente",
     alertaFornecedorResolvido: true,
     atualizacoes: [{ data: "2026-01-10", texto: "chegou" }],
+    compra: "nacional",
   };
 }
 
@@ -60,6 +61,7 @@ describe("colunasDeDTO", () => {
       transportadora_nacional_nome: "Transportadora X",
       transportadora_nacional_cotacao: "cotação-1",
       transportadora_nacional_valor: 1500,
+      compra: "nacional",
     });
   });
 
@@ -176,6 +178,7 @@ describe("montarProcesso", () => {
       atualizacoes: [{ data: "2026-01-10", texto: "chegou" }],
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-10T00:00:00.000Z",
+      compra: "nacional",
     };
   }
 
@@ -211,6 +214,7 @@ describe("montarProcesso", () => {
       updatedAt: "2026-01-10T00:00:00.000Z",
       // a linha do teste não traz status_desde: vale created_at
       statusDesde: "2026-01-01T00:00:00.000Z",
+      compra: "nacional",
     });
   });
 

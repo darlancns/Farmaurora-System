@@ -6,8 +6,10 @@ import {
   MODAIS_ENVIO,
   RESPONSAVEIS_PROCESSO,
   ROTULOS_BRAND_MEDICAMENTO,
+  ROTULOS_TIPO_COMPRA,
   STATUS_PAGAMENTO_PROCESSO,
   STATUS_PROCESSO_ORDER,
+  TIPOS_COMPRA_PROCESSO,
 } from "#shared/constants/processos";
 import type { ItemCadastroPagamento } from "#shared/types/Pagamento";
 import { STATUS_PROCESSO_META } from "./processoStatus";
@@ -20,6 +22,7 @@ import type {
   ModalEnvio,
   StatusPagamentoProcesso,
   StatusProcesso,
+  TipoCompraProcesso,
 } from "#shared/types/processo";
 
 // Brand do medicamento: "Selecione" (vazio = não informado) + os valores da constante única, com os rótulos dela.
@@ -27,6 +30,12 @@ export const BRAND_MEDICAMENTO_OPTIONS: AppSelectOption<BrandMedicamento | "">[]
   { value: "", label: "Selecione" },
   ...BRANDS_MEDICAMENTO.map((brand) => ({ value: brand, label: ROTULOS_BRAND_MEDICAMENTO[brand] })),
 ];
+
+// "Compra" (Importação | Nacional): sem opção vazia, o campo sempre tem valor (padrão "importacao"). Valores e rótulos da constante única.
+export const TIPO_COMPRA_OPTIONS: AppSelectOption<TipoCompraProcesso>[] = TIPOS_COMPRA_PROCESSO.map((tipo) => ({
+  value: tipo,
+  label: ROTULOS_TIPO_COMPRA[tipo],
+}));
 
 export const EMPRESA_OPTIONS: AppSelectOption<EmpresaProcesso>[] = EMPRESAS_PROCESSO.map((empresa) => ({
   value: empresa,

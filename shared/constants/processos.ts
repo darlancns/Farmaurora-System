@@ -9,6 +9,7 @@ import type {
   StatusPagamentoProcesso,
   StatusProcesso,
   StatusProcessoLegado,
+  TipoCompraProcesso,
 } from "../types/processo";
 
 // Lista dos consultores usada SÓ pelos scripts da CARGA histórica (scripts/migration/*: parser e dry-runs do Follow-Up, que
@@ -120,6 +121,26 @@ export const FORNECEDOR_NACIONAL = "Nacional";
 export const RESPONSAVEIS_PROCESSO: string[] = ["Bruno", "Rebeca"];
 
 export const STATUS_PAGAMENTO_PROCESSO: StatusPagamentoProcesso[] = ["pago", "pendente"];
+
+// ── Compra (Importação | Nacional) ──────────────────────────────────────────────────────────────────
+// Fonte única dos valores e rótulos do campo "Compra". Os valores são os da CHECK do banco (follow_up_compra_valores). O Record é
+// exaustivo: um valor novo no tipo obriga o rótulo. Não tem relação com FORNECEDOR_NACIONAL nem com a transportadora nacional.
+export const ROTULOS_TIPO_COMPRA: Record<TipoCompraProcesso, string> = {
+  importacao: "Importação",
+  nacional: "Nacional",
+};
+
+// Na ordem do select.
+export const TIPOS_COMPRA_PROCESSO: readonly TipoCompraProcesso[] = ["importacao", "nacional"];
+
+// Processo novo sem o campo e linha sem a coluna.
+export const TIPO_COMPRA_PADRAO: TipoCompraProcesso = "importacao";
+
+export function isTipoCompra(valor: unknown): valor is TipoCompraProcesso {
+  return typeof valor === "string" && Object.prototype.hasOwnProperty.call(ROTULOS_TIPO_COMPRA, valor);
+}
+
+export const TIPO_COMPRA_ERRO = `Compra inválida. Opções: ${TIPOS_COMPRA_PROCESSO.map((t) => ROTULOS_TIPO_COMPRA[t]).join(" ou ")}.`;
 
 // ── Controles do status Entregue ───────────────────────────────────────────────────────────────────
 // Pagamento da transportadora (AJC/Doctor): 'pendente' | 'pago'. Os valores são os da CHECK do banco

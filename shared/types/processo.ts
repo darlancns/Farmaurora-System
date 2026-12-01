@@ -57,6 +57,11 @@ export type FornecedorProcesso =
 
 export type StatusPagamentoProcesso = "pago" | "pendente";
 
+// Campo "Compra" do processo. Valores internos sem acento; os rótulos ("Importação", "Nacional") ficam em
+// ROTULOS_TIPO_COMPRA (shared/constants/processos.ts). O nome NÃO pode ser `Compra`: é o tipo do módulo Compras (shared/types/compra.ts).
+// Independe do fornecedor "Nacional" e da transportadora nacional.
+export type TipoCompraProcesso = "importacao" | "nacional";
+
 // Pagamento da TRANSPORTADORA nacional (AJC ou Doctor) de um processo Entregue. Não confundir com StatusPagamentoProcesso (o
 // pagamento ao FORNECEDOR). O valor é o mesmo para as duas transportadoras: o rótulo "AJC pendente" / "Doctor pago" vem do
 // NOME da transportadora. Ver shared/utils/entregaPadroes.ts.
@@ -138,6 +143,10 @@ export interface Processo {
   // Quem grava é o gatilho do banco (follow_up_status_desde): o código NUNCA o grava. O mapper preenche com
   // `status_desde ?? created_at`; opcional aqui para tolerar linhas/fixtures sem a coluna.
   statusDesde?: string;
+  // "Compra". O mapper SEMPRE preenche (linha sem a coluna vale "importacao"); opcional aqui, como statusDesde, para tolerar
+  // fixtures sem o campo e porque ele é opcional na criação (ausente = "importacao"). Para saber se é compra nacional,
+  // compare SEMPRE `compra === "nacional"`, nunca `!== "importacao"` (ausente também é importação).
+  compra?: TipoCompraProcesso;
 }
 
 // `numeroRemessa` é opcional na criação: ausente = 1 (o servidor preenche).

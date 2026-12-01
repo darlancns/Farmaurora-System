@@ -122,9 +122,9 @@ export function celulaNumeroProcesso(processo: Pick<Processo, "numeroProcesso">)
   return celula("numero-processo", "numeroProcesso", "Nº do processo", limpo(processo.numeroProcesso), { mono: true });
 }
 
-/** A linha de cima do cabeçalho existe? Só com pasta, PO, "Ordem N" ou etiqueta de pagamento. */
-export function haLinhaDeCima(entradas: { pastaPo: string; ordem: string; pagamento: string | null }): boolean {
-  return Boolean(entradas.pastaPo || entradas.ordem || entradas.pagamento);
+/** A linha de cima do cabeçalho existe? Só com "Compra nacional", pasta, PO, "Ordem N" ou etiqueta de pagamento. */
+export function haLinhaDeCima(entradas: { pastaPo: string; ordem: string; pagamento: string | null; compra?: string }): boolean {
+  return Boolean(entradas.compra || entradas.pastaPo || entradas.ordem || entradas.pagamento);
 }
 
 

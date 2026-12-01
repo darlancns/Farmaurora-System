@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { Processo } from "#shared/types/processo";
 import { rotuloPastaPo } from "#shared/utils/rotuloPasta";
+import { rotuloCompraNacional, tituloCompraNacional } from "../../utils/processoCompra";
 import { resumoMedicamentos } from "../../utils/processoFormatters";
 import { ICONES_CARD, ICONES_ESTADO, type ChaveIconeCard } from "../../utils/processoIcones";
 import { linhasInfoKanban, type CelulaInfoKanban } from "../../utils/processoKanbanInfo";
@@ -15,7 +16,7 @@ import { etiquetaPagamentoDe } from "../../utils/processoPagamento";
 // Mudar de coluna: arrastar (mouse/caneta, com confirmação) ou o menu "Mover para…" do CABEÇALHO DO PAINEL — o
 // único caminho em toque e por teclado (Enter/Espaço no card abre o painel; Tab chega ao "Mover para…").
 //
-// Linhas: (1) Pasta · PO e, à direita, Pago/Pendente (só com valor); (2) paciente (até 2 linhas); (3) medicamento
+// Linhas: (1) Pasta · PO (na compra NACIONAL, só "COMPRA NACIONAL") e, à direita, Pago/Pendente (só com valor); (2) paciente (até 2 linhas); (3) medicamento
 // (até 2 linhas); (4) bloquinhos (ver app/utils/processoKanbanInfo.ts): [Responsável][Consultor][Pendências],
 // [Fornecedor][Despachante] e [Cia. aérea · AWB | previsão de entrega] (em Entregue, a DATA DE ENTREGA no lugar da previsão
 // e, com valor, uma linha a mais com os controles: [AJC pendente | Pegar DIR e Protocolo]). Só a ALTURA do card cresce: os bloquinhos cabem na largura dele.
@@ -43,6 +44,11 @@ const emit = defineEmits<{
 
 // "Pasta · PO", só um dos dois, ou "" (a linha continua existindo, com a mesma altura: ver min-h-lh no template).
 const pastaPo = computed(() => rotuloPastaPo(props.processo.pasta, props.processo.numeroPo));
+// Compra nacional: o MESMO span mostra só "Compra nacional" (mesmo com pasta ou PO preenchidos, que ficam no title). O texto no
+// DOM fica em caixa normal, para o leitor de tela não soletrar; a caixa alta é só do CSS. Importação: tudo como sempre.
+const compraNacional = computed(() => rotuloCompraNacional(props.processo));
+const textoDoTopo = computed(() => compraNacional.value || pastaPo.value);
+const tituloDoTopo = computed(() => tituloCompraNacional(props.processo) || pastaPo.value || undefined);
 
 // Pagamento ao FORNECEDOR: etiqueta só quando há valor (vazio = nenhuma etiqueta).
 const etiquetaPagamento = computed(() => etiquetaPagamentoDe(props.processo.statusPagamento));
@@ -103,8 +109,9 @@ function onKeydown(event: KeyboardEvent): void {
       <span
         :id="`card-pasta-po-${processo.id}`"
         class="min-h-lh min-w-0 truncate font-mono text-[11.5px] text-[#5c6d74]"
-        :title="pastaPo || undefined"
-        >{{ pastaPo }}</span
+        :class="compraNacional ? 'uppercase' : undefined"
+        :title="tituloDoTopo"
+        >{{ textoDoTopo }}</span
       >
       <span
         v-if="etiquetaPagamento"

@@ -7,6 +7,8 @@ import { pastaLimpa, temPasta } from "#shared/utils/rotuloPasta";
 import { camposDatasPreenchidos } from "../../utils/processoPainel";
 import { controlesEntregaParaTela, type ControleEntrega } from "../../utils/processoControlesEntrega";
 import { ICONES_ESTADO } from "../../utils/processoIcones";
+import { ehCompraNacional } from "../../utils/processoCompra";
+import { ROTULOS_TIPO_COMPRA } from "#shared/constants/processos";
 import ProcessoAtualizacoes from "./ProcessoAtualizacoes.vue";
 
 withDefaults(
@@ -70,6 +72,8 @@ function colunas(processo: Processo): DetailField[][] {
     : [];
   return [
     [
+      // "Compra: Nacional" só na compra nacional (Importação não mostra o campo).
+      ...(ehCompraNacional(processo) ? [{ label: "Compra", value: ROTULOS_TIPO_COMPRA.nacional, id: `detalhe-compra-${processo.id}` }] : []),
       // Pasta opcional: vazia, a linha "Pasta" não aparece.
       ...(temPasta(processo.pasta) ? [{ label: "Pasta", value: pastaLimpa(processo.pasta) }] : []),
       { label: "PO", value: processo.numeroPo, mono: true },
@@ -162,6 +166,7 @@ function datasFields(processo: Processo): DetailField[] {
           </template>
           <span
             v-else
+            :id="field.id"
             class="break-words text-ink lg:font-mono lg:break-normal"
             :class="{ 'font-mono': field.mono }"
             >{{ field.value || "—" }}</span

@@ -9,6 +9,7 @@ import type {
   ProcessoFormPatchPayload,
   StatusPagamentoProcesso,
   StatusProcesso,
+  TipoCompraProcesso,
 } from "#shared/types/processo";
 import type { CadastrosFollowUp } from "#shared/types/Cadastro";
 import {
@@ -16,6 +17,7 @@ import {
   dirsDoModal,
   EMPRESAS_PROCESSO,
   ROTULOS_DIR_PROTOCOLO,
+  TIPO_COMPRA_PADRAO,
 } from "#shared/constants/processos";
 import {
   controleDirDoModal,
@@ -56,6 +58,8 @@ import type { AppSelectOption } from "../types/appSelect";
 export interface FormState {
   paciente: string;
   numeroRemessa: string; // Nº Remessa: só dígitos (ex.: "2"); novo processo começa em "1"; vazio ao salvar vale 1
+  // "Compra" (Importação | Nacional): sempre um dos dois. Campo independente: escolher Nacional não limpa nem trava nada.
+  compra: TipoCompraProcesso;
   numeroPo: string; // PO, já mascarado: PO26-10-0471 (ou vazio; incompleto não salva)
   pasta: string;
   empresa: EmpresaProcesso;
@@ -118,6 +122,7 @@ function emptyForm(): FormState {
   return {
     paciente: "",
     numeroRemessa: String(NUMERO_REMESSA_PADRAO),
+    compra: TIPO_COMPRA_PADRAO,
     numeroPo: "",
     pasta: "",
     empresa: EMPRESAS_PROCESSO[0] as EmpresaProcesso,
@@ -365,6 +370,7 @@ export function useProcessoForm(
   function loadProcessoIntoForm(processo: Processo): void {
     form.paciente = processo.paciente;
     form.numeroRemessa = String(processo.numeroRemessa ?? NUMERO_REMESSA_PADRAO);
+    form.compra = processo.compra ?? TIPO_COMPRA_PADRAO;
     form.numeroPo = processo.numeroPo ?? "";
     form.pasta = (processo.pasta ?? "").trim(); // opcional: "" = sem pasta; null de linha antiga não quebra
     form.empresa = processo.empresa;

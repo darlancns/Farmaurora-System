@@ -60,6 +60,7 @@ export function formCompleto(): ProcessoFormState {
   return {
     paciente: "Fulano",
     numeroRemessa: "2",
+    compra: "importacao",
     numeroPo: "PO26-10-0471",
     pasta: "2026 - 1",
     empresa: "FARMAURORA",

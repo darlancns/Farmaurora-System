@@ -18,6 +18,7 @@ import {
   secaoEnvio,
 } from "../../utils/processoPainelSecoes";
 import { remessaVisivelNaLinha, type ContagemPorPasta } from "../../utils/remessaNaLinha";
+import { rotuloCompraNacional } from "../../utils/processoCompra";
 import { rotuloPastaPo } from "#shared/utils/rotuloPasta";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import ProcessoAtualizacoes from "./ProcessoAtualizacoes.vue";
@@ -60,10 +61,12 @@ const pastaPo = computed(() => rotuloPastaPo(props.processo.pasta, props.process
 const ordem = computed(() => (mostrarOrdem.value ? `Ordem ${props.processo.numeroRemessa}` : ""));
 // Pago/Pendente (pagamento ao fornecedor): só com valor.
 const pagamento = computed(() => etiquetaPagamentoDe(props.processo.statusPagamento));
-// A linha de cima do cabeçalho só existe com pasta, PO, "Ordem N" ou etiqueta de pagamento; sem nada, os ícones ficam na
-// linha do nome (sem espaço vazio acima dele).
+// "Compra nacional" ("" na Importação). Aqui a pasta e o PO continuam aparecendo.
+const compraNacional = computed(() => rotuloCompraNacional(props.processo));
+// A linha de cima do cabeçalho só existe com "Compra nacional", pasta, PO, "Ordem N" ou etiqueta de pagamento; sem nada, os
+// ícones ficam na linha do nome (sem espaço vazio acima dele).
 const linhaDeCima = computed(() =>
-  haLinhaDeCima({ pastaPo: pastaPo.value, ordem: ordem.value, pagamento: pagamento.value?.texto ?? null }),
+  haLinhaDeCima({ compra: compraNacional.value, pastaPo: pastaPo.value, ordem: ordem.value, pagamento: pagamento.value?.texto ?? null }),
 );
 // Cada item: a linha "Qtd. — nome" e, abaixo, "Laboratório · Brand" só quando houver um dos dois.
 const medicamentos = computed(() => itensMedicamentos(props.processo.medicamentos));
@@ -204,7 +207,7 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
       <!-- Movendo… para leitor de tela (o botão Mover fica desabilitado, com aria-busy e spinner). -->
       <span v-if="movendo" id="painel-movendo" class="sr-only" role="status">Movendo…</span>
 
-      <!-- 1. Cabeçalho. Linha de cima (só se houver pasta, PO, Ordem N ou etiqueta de pagamento): "Pasta X · PO" em fonte de
+      <!-- 1. Cabeçalho. Linha de cima (só se houver Compra nacional, pasta, PO, Ordem N ou etiqueta de pagamento): "Pasta X · PO" em fonte de
            código cinza, "Ordem N" e Pago/Pendente. Depois o NOME (o destaque: 22px/600). Sem a linha de cima, o nome sobe e
            ocupa a linha dos ícones. Embaixo, os medicamentos e, NA MESMA LINHA do último, a etiqueta de status à direita
            (irmã do bloco de medicamentos, rente ao fundo do cabeçalho). -->
@@ -217,6 +220,16 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
           class="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 lg:min-h-9"
           :class="RESERVA_ICONES"
         >
+          <!-- "Compra nacional" vem primeiro e SEM "·": com pasta, PO ou "Ordem N", ocupa a própria linha (basis-full), para
+               nenhum separador sobrar numa quebra (no celular a linha tem uns 200px); sozinha, fica ao lado da etiqueta.
+               Caixa alta só pelo CSS, como no card: no DOM segue "Compra nacional" (o leitor de tela não soletra). -->
+          <span
+            v-if="compraNacional"
+            id="painel-compra"
+            class="font-mono text-[12px] text-ink-soft uppercase"
+            :class="pastaPo || ordem ? 'basis-full' : undefined"
+            >{{ compraNacional }}</span
+          >
           <span v-if="pastaPo" id="painel-pasta-po" class="font-mono text-[12px] break-words text-ink-soft">{{ pastaPo }}</span>
           <template v-if="ordem">
             <span v-if="pastaPo" class="font-mono text-[12px] text-ink-soft" aria-hidden="true">·</span>

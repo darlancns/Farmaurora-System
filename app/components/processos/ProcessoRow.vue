@@ -5,6 +5,7 @@ import { metaDoStatus, rotuloStatusProcesso } from "../../utils/processoStatus";
 import { resumoMedicamentos } from "../../utils/processoFormatters";
 import { remessaVisivelNaLinha, type ContagemPorPasta } from "../../utils/remessaNaLinha";
 import { pastaLimpa } from "#shared/utils/rotuloPasta";
+import { rotuloCompraNacional } from "../../utils/processoCompra";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import ProcessoDetail from "./ProcessoDetail.vue";
 
@@ -40,6 +41,9 @@ const hasPendencias = computed(() => props.processo.pendencias.length > 0);
 const mostrarRemessa = computed(() => remessaVisivelNaLinha(props.processo, props.contagemPasta));
 // Pasta opcional: vazia, some da linha junto com o "·" e o rótulo "Pasta" que a acompanham.
 const pasta = computed(() => pastaLimpa(props.processo.pasta));
+// "Compra nacional" ("" na Importação). Celular: linha própria antes de "Ordem · Pasta · PO"; desktop: depois da "Ordem N" e
+// antes da pasta e do PO.
+const compraNacional = computed(() => rotuloCompraNacional(props.processo));
 const medicamentoResumo = computed(() => resumoMedicamentos(props.processo.medicamentos));
 
 function toggleExpand(): void {
@@ -120,12 +124,15 @@ function confirmDelete(): void {
           </span>
         </div>
 
-        <!-- "Ordem N · Pasta X · PO", cada parte só quando existe (sem "Pasta " solto nem "·" sobrando). -->
+        <!-- "Ordem N · Pasta X · PO", cada parte só quando existe (sem "Pasta " solto nem "·" sobrando). Na compra nacional,
+             "Compra nacional" vem antes, em LINHA PRÓPRIA (block) e sem "·": na mesma linha, no celular, ela empurrava o PO, que
+             o break-all partia no meio ("P" / "O26-10-0471"). A linha de Ordem, pasta e PO fica como sempre. -->
         <p
-          v-if="mostrarRemessa || pasta || processo.numeroPo"
+          v-if="mostrarRemessa || compraNacional || pasta || processo.numeroPo"
           :id="`mobile-ordem-pasta-${processo.id}`"
           class="pl-[22px] text-[12px] text-ink-soft"
         >
+          <span v-if="compraNacional" :id="`mobile-compra-${processo.id}`" class="block">{{ compraNacional }}</span>
           <span v-if="mostrarRemessa" :id="`mobile-remessa-${processo.id}`">Ordem {{ processo.numeroRemessa }}</span>
           <template v-if="pasta">
             <template v-if="mostrarRemessa"> · </template>Pasta
@@ -206,6 +213,10 @@ function confirmDelete(): void {
                 class="shrink-0 text-[11.5px] text-ink-soft"
                 >Ordem {{ processo.numeroRemessa }}</span
               >
+              <template v-if="compraNacional">
+                <span class="shrink-0 text-[11.5px] text-ink-soft/60">·</span>
+                <span :id="`linha-compra-${processo.id}`" class="shrink-0 text-[11.5px] text-ink-soft">{{ compraNacional }}</span>
+              </template>
               <template v-if="pasta">
                 <span class="shrink-0 text-[11.5px] text-ink-soft/60">·</span>
                 <span class="shrink-0 font-mono text-[11.5px] text-ink-soft">{{ pasta }}</span>

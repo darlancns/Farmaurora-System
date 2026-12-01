@@ -9,10 +9,17 @@ import type {
   StatusPagamentoProcesso,
   StatusProcesso,
   StatusProcessoLegado,
+  TipoCompraProcesso,
   TransportadoraNacional,
   TransportadoraNacionalPatch,
 } from "../../shared/types/processo";
-import { isDirProtocolo, isPagamentoTransportadora, normalizarStatusProcesso } from "../../shared/constants/processos";
+import {
+  isDirProtocolo,
+  isPagamentoTransportadora,
+  isTipoCompra,
+  normalizarStatusProcesso,
+  TIPO_COMPRA_PADRAO,
+} from "../../shared/constants/processos";
 import { NUMERO_REMESSA_PADRAO, normalizarNumeroRemessa } from "../../shared/utils/numeroRemessa";
 import { lerMedicamento } from "../../shared/utils/laboratorio";
 import { num } from "./storeKit";
@@ -84,6 +91,9 @@ export interface FollowUpRow {
   // Instante em que entrou na coluna atual (timestamptz; gatilho follow_up_status_desde, migração 20261118212456). Opcional:
   // linha sem a coluna (ou NULL) vale created_at. Nunca é gravada pelo código (colunasDeDTO não a conhece).
   status_desde?: string | null;
+  // Campo "Compra" (migração 20261130150000): NOT NULL DEFAULT 'importacao' no banco. Opcional aqui: linha sem a coluna (banco
+  // ainda sem a migração, backup antigo, fake dos testes, que não aplica default) é lida como "importacao".
+  compra?: TipoCompraProcesso | null;
   local_entrega: string | null;
   numero_processo: string | null;
   pendencias: string[] | null;
@@ -145,6 +155,8 @@ export function colunasDeDTO(src: ProcessoPatchDTO, opcoes: { parcial?: boolean 
   // Nº Remessa: sempre um inteiro >= 1 (nulo/vazio/0 viram 1). Nunca grava a coluna antiga `ordem` (congelada).
   if ("numeroRemessa" in src) col.numero_remessa = normalizarNumeroRemessa(src.numeroRemessa) ?? NUMERO_REMESSA_PADRAO;
   if ("numeroPo" in src) col.numero_po = src.numeroPo ?? null;
+  // Compra: só grava com a chave presente. A coluna é NOT NULL: nunca vai NULL (o endpoint já respondeu 400).
+  if ("compra" in src && src.compra !== undefined) col.compra = src.compra;
   if ("responsavelOperacional" in src) col.responsavel_operacional = src.responsavelOperacional ?? null;
   if ("despachante" in src) col.despachante = src.despachante ?? null;
   if ("fornecedor" in src) col.fornecedor = src.fornecedor ?? null;
@@ -232,6 +244,8 @@ export function montarProcesso(row: FollowUpRow): Processo {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     statusDesde: row.status_desde ?? row.created_at,
+    // Sempre presente. Sem a coluna (ou valor fora da lista, que a CHECK não deixa existir) = "importacao".
+    compra: isTipoCompra(row.compra) ? row.compra : TIPO_COMPRA_PADRAO,
   };
 
   if (row.numero_po != null) processo.numeroPo = row.numero_po;

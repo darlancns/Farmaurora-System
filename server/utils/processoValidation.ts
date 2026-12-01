@@ -15,9 +15,11 @@ import {
   isDirProtocolo,
   isPagamentoTransportadora,
   isStatusProcessoLegado,
+  isTipoCompra,
   mensagemStatusLegado,
   precisaDespachanteTransportadora,
   STATUS_PROCESSO_ORDER,
+  TIPO_COMPRA_ERRO,
 } from "../../shared/constants/processos";
 import type {
   AtualizacaoProcesso,
@@ -175,6 +177,17 @@ export function erroStatusLegado(body: unknown): string | null {
   if (!body || typeof body !== "object") return null;
   const status = (body as Record<string, unknown>).status;
   return isStatusProcessoLegado(status) ? mensagemStatusLegado(status) : null;
+}
+
+// ── Compra (Importação | Nacional) ──────────────────────────────────────────────────────────────────
+// Campo simples. Ausente = POST grava "importacao" e PATCH não mexe. Presente, só vale um dos dois valores: null, "" e qualquer
+// outra coisa viram 400 (a coluna é NOT NULL; não há o que "limpar") — nunca chegam ao Postgres, que devolveria 500.
+
+// Mensagem de erro da Compra do corpo (POST ou PATCH), ou null se válida ou ausente.
+export function erroTipoCompra(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const valor = (body as Record<string, unknown>).compra;
+  return valor === undefined || isTipoCompra(valor) ? null : TIPO_COMPRA_ERRO;
 }
 
 // ── Datas ISO (MS Anexado em, Prazo da ANVISA) ─────────────────────────────────────────────────────
