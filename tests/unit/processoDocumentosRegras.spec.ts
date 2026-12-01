@@ -16,6 +16,7 @@ import {
   TAMANHO_MAXIMO_DOCUMENTO_BYTES,
   TAMANHO_MAXIMO_NOME_DOCUMENTO,
   tipoInformado,
+  validarArquivoDeDocumento,
   validarNomeDocumento,
   validarPedidoDeEnvio,
 } from "../../shared/utils/processoDocumentos";
@@ -223,6 +224,17 @@ describe("validarNomeDocumento", () => {
     if (!r.ok) {
       expect(r.mensagem).toContain('"Meu Programa.EXE"');
       expect(r.mensagem).toContain(".exe");
+    }
+  });
+
+  it("o texto da recusa: 'podem executar programas ou alterar o computador e estão bloqueados' (vale para atalhos e registro também)", () => {
+    for (const nome of ["a.exe", "atalho.lnk", "chave.reg", "pagina.url", "instalar.sh"]) {
+      const r = validarNomeDocumento(nome);
+      expect(r.ok, nome).toBe(false);
+      if (!r.ok) {
+        expect(r.mensagem, nome).toBe(`O arquivo "${nome}" não pode ser enviado: arquivos .${nome.split(".").pop()} podem executar programas ou alterar o computador e estão bloqueados.`);
+        expect(r.mensagem, nome).not.toContain("são programas");
+      }
     }
   });
 
@@ -434,5 +446,55 @@ describe("idDeProcessoValido / idDeDocumentoValido", () => {
     expect(idDeDocumentoValido(UUID)).toBe(true);
     expect(idDeDocumentoValido(UUID.toUpperCase())).toBe(true);
     for (const ruim of ["", "x", `${UUID}0`, `${UUID}\n`, "../", 5, null, undefined]) expect(idDeDocumentoValido(ruim), String(ruim)).toBe(false);
+  });
+});
+
+describe("validarArquivoDeDocumento: UM arquivo pelas mesmas regras (a tela recusa na hora)", () => {
+  it("aceita nome e tamanho válidos e devolve o nome normalizado", () => {
+    expect(validarArquivoDeDocumento({ nome: "  pasta/Laudo final.PDF. ", tamanho: 1234 })).toEqual({ ok: true, nome: "Laudo final.PDF", tamanho: 1234 });
+  });
+
+  it("1 byte e 25 MB exatos passam", () => {
+    expect(validarArquivoDeDocumento({ nome: "a.pdf", tamanho: 1 })).toMatchObject({ ok: true });
+    expect(validarArquivoDeDocumento({ nome: "a.pdf", tamanho: TAMANHO_MAXIMO_DOCUMENTO_BYTES })).toMatchObject({ ok: true });
+  });
+
+  it("vazio (0 bytes) e acima de 25 MB têm motivo próprio, para a tela explicar", () => {
+    const vazio = validarArquivoDeDocumento({ nome: "vazio.pdf", tamanho: 0 });
+    expect(vazio).toMatchObject({ ok: false, motivo: "vazio", nome: "vazio.pdf" });
+    const grande = validarArquivoDeDocumento({ nome: "Vídeo.mp4", tamanho: TAMANHO_MAXIMO_DOCUMENTO_BYTES + 1 });
+    expect(grande).toMatchObject({ ok: false, motivo: "grande", nome: "Vídeo.mp4" });
+    if (!grande.ok) expect(grande.mensagem).toBe('O arquivo "Vídeo.mp4" passa de 25 MB.');
+    if (!vazio.ok) expect(vazio.mensagem).toBe('O arquivo "vazio.pdf" está vazio.');
+  });
+
+  it.each([[1.5], [-1], [NaN], [Infinity], ["10"], [null], [undefined], [{}]])("tamanho %j = 'tamanho' (inválido)", (tamanho) => {
+    expect(validarArquivoDeDocumento({ nome: "a.pdf", tamanho })).toMatchObject({ ok: false, motivo: expect.stringMatching(/^(tamanho|grande)$/) });
+  });
+
+  it.each([[1.5], [-1], [NaN], ["10"], [null], [undefined]])("tamanho %j NÃO é aceito", (tamanho) => {
+    expect(validarArquivoDeDocumento({ nome: "a.pdf", tamanho }).ok).toBe(false);
+  });
+
+  it("programa bloqueado e nome inválido são recusados ANTES de olhar o tamanho, com o motivo do nome", () => {
+    expect(validarArquivoDeDocumento({ nome: "setup.exe", tamanho: 0 })).toMatchObject({ ok: false, motivo: "bloqueado" });
+    expect(validarArquivoDeDocumento({ nome: "...", tamanho: 10 })).toMatchObject({ ok: false, motivo: "nome" });
+    expect(validarArquivoDeDocumento({ nome: `${"a".repeat(252)}.pdf`, tamanho: 10 })).toMatchObject({ ok: false, motivo: "nome_longo" });
+    expect(validarArquivoDeDocumento({ tamanho: 10 })).toMatchObject({ ok: false, motivo: "nome" });
+  });
+
+  it("concorda com o pedido inteiro: o que o validador por arquivo aceita, o pedido aceita, e vice-versa", () => {
+    const casos = [
+      { nome: "a.pdf", tamanho: 10 },
+      { nome: "setup.exe", tamanho: 10 },
+      { nome: "a.pdf", tamanho: 0 },
+      { nome: "a.pdf", tamanho: TAMANHO_MAXIMO_DOCUMENTO_BYTES + 1 },
+      { nome: "...", tamanho: 10 },
+      { nome: "atalho.LNK", tamanho: 10 },
+      { nome: "a.docm", tamanho: 10 },
+    ];
+    for (const c of casos) {
+      expect(validarArquivoDeDocumento(c).ok, c.nome).toBe(validarPedidoDeEnvio({ arquivos: [c] }).ok);
+    }
   });
 });

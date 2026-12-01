@@ -111,7 +111,7 @@ export function validarNomeDocumento(bruto: unknown): NomeDocumentoValidado {
       ok: false,
       motivo: "bloqueado",
       nome,
-      mensagem: `O arquivo "${nomeNaMensagem(nome)}" não pode ser enviado: arquivos .${extensaoDoNome(nome)} são programas e estão bloqueados.`,
+      mensagem: `O arquivo "${nomeNaMensagem(nome)}" não pode ser enviado: arquivos .${extensaoDoNome(nome)} podem executar programas ou alterar o computador e estão bloqueados.`,
     };
   }
   return { ok: true, nome };
@@ -119,6 +119,30 @@ export function validarNomeDocumento(bruto: unknown): NomeDocumentoValidado {
 
 export function tamanhoDeDocumentoValido(valor: unknown): valor is number {
   return typeof valor === "number" && Number.isInteger(valor) && valor >= 1 && valor <= TAMANHO_MAXIMO_DOCUMENTO_BYTES;
+}
+
+export type MotivoDoArquivo = "nome" | "nome_longo" | "bloqueado" | "vazio" | "grande" | "tamanho";
+
+export type ArquivoDeDocumentoValidado =
+  | { ok: true; nome: string; tamanho: number }
+  | { ok: false; motivo: MotivoDoArquivo; nome: string; mensagem: string };
+
+/**
+ * UM arquivo (nome e tamanho, o que o navegador sabe de um File) pelas mesmas regras do servidor: a tela usa antes de preparar o envio, para
+ * recusar na hora e dizer o motivo de cada um. `vazio` (0 bytes) e `grande` (mais de 25 MB) são o `tamanho` do pedido, separados para a tela
+ * explicar; qualquer outro tamanho inválido (fracionário, texto) é `tamanho`. O servidor continua sendo a autoridade.
+ */
+export function validarArquivoDeDocumento(arquivo: { nome?: unknown; tamanho?: unknown }): ArquivoDeDocumentoValidado {
+  const nome = validarNomeDocumento(arquivo.nome);
+  if (!nome.ok) return nome;
+  const { tamanho } = arquivo;
+  if (tamanhoDeDocumentoValido(tamanho)) return { ok: true, nome: nome.nome, tamanho };
+  const rotulo = nomeNaMensagem(nome.nome);
+  if (tamanho === 0) return { ok: false, motivo: "vazio", nome: nome.nome, mensagem: `O arquivo "${rotulo}" está vazio.` };
+  if (typeof tamanho === "number" && Number.isFinite(tamanho) && tamanho > TAMANHO_MAXIMO_DOCUMENTO_BYTES) {
+    return { ok: false, motivo: "grande", nome: nome.nome, mensagem: `O arquivo "${rotulo}" passa de 25 MB.` };
+  }
+  return { ok: false, motivo: "tamanho", nome: nome.nome, mensagem: `O arquivo "${rotulo}" veio sem um tamanho válido.` };
 }
 
 /** O tipo informado pelo navegador: só informativo até a confirmação (vale o que o Storage guardar). Fora do formato = null. */
