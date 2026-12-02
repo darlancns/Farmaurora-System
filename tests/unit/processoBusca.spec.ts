@@ -567,3 +567,80 @@ describe("abertura automática com a busca por palavras: só os grupos", () => {
     expect(assinaturaDeResultados([maria], true)).toBe("g:m");
   });
 });
+
+// Compra Nacional (Etapa 3): os campos de Importação gravados (herdados) não acham o Nacional — Despachante, Cia. aérea,
+// Nº AWB (texto e dígitos), Envio, o DIR do Entregue e o status herdado. Os MESMOS valores numa Importação continuam
+// achando; os campos que valem para o Nacional também.
+describe("busca e compra Nacional: campos de Importação não acham", () => {
+  const dados: Partial<Processo> = {
+    status: "em_transito",
+    fornecedor: "Distribuidora TESTE - Brasil",
+    despachante: "STAR CUSTOMS",
+    companhiaAerea: "Lufthansa",
+    numeroAwb: "020-12345675",
+    modalEnvio: "Air Cargo",
+    transportadoraNacional: { nome: "AJC" },
+    responsavelOperacional: "Rebeca",
+    numeroPo: "PO26-10-0471",
+    numeroProcesso: "25BR0001",
+    localEntrega: "Clínica TESTE Sul",
+    medicamentos: [{ nome: "PEMBROLIZUMABE", quantidade: "4 cx" }],
+  };
+  const imp = { ...proc("imp", "Dani", "Paciente TESTE Importa", "2026 - 501"), ...dados };
+  const impMarcada = { ...imp, id: "impM", compra: "importacao" as const };
+  const nac = { ...proc("nac", "Dani", "Paciente TESTE Nacional", "2026 - 502"), ...dados, compra: "nacional" as const };
+  const todos = [imp, impMarcada, nac];
+  const acha = (termo: string) => ids(filtrarPorBusca(todos, termo));
+
+  it.each([
+    ["Nº AWB (texto)", "020-12345675"],
+    ["Nº AWB (só dígitos)", "12345675"],
+    ["Cia. aérea", "lufthansa"],
+    ["Despachante", "star customs"],
+    ["Envio", "air cargo"],
+    ["status herdado da Importação", "em trânsito"],
+  ])("%s: acha a Importação, NÃO o Nacional", (_campo, termo) => {
+    expect(acha(termo)).toEqual(["imp", "impM"]);
+  });
+
+  it("DIR do Entregue (Courier Simples): acha a Importação entregue, NÃO o Nacional entregue", () => {
+    const dir: Partial<Processo> = { status: "entregue", modalEnvio: "Courier Simples", dirProtocolo: "pegar_dir_protocolo" };
+    const lista = [{ ...imp, ...dir }, { ...nac, ...dir }];
+    expect(ids(filtrarPorBusca(lista, "pegar dir"))).toEqual(["imp"]);
+    expect(ids(filtrarPorBusca(lista, "dir"))).toEqual(["imp"]);
+  });
+
+  it.each([
+    ["paciente", "Paciente TESTE Nacional"],
+    ["pasta", "2026-502"],
+    ["PO", "po26100471"],
+    ["fornecedor", "distribuidora"],
+    ["medicamento", "pembrolizumabe"],
+    ["consultor", "dani nacional"],
+    ["responsável", "rebeca nacional"],
+    ["Nº do processo", "25br0001 nacional"],
+    ["local de entrega", "clinica teste sul nacional"],
+    ["transportadora", "ajc nacional"],
+    ["'compra nacional'", "compra nacional"],
+    ["status do Nacional ('Em andamento')", "em andamento"],
+  ])("%s: continua achando o Nacional", (_campo, termo) => {
+    expect(acha(termo)).toContain("nac");
+  });
+
+  it("Nacional entregue: o Pagamento da transportadora continua achando (vale como hoje); 'Entregue' também", () => {
+    const entregue = { ...nac, status: "entregue" as const, pagamentoTransportadora: "pendente" as const };
+    expect(ids(filtrarPorBusca([entregue], "ajc pendente"))).toEqual(["nac"]);
+    expect(ids(filtrarPorBusca([entregue], "entregue"))).toEqual(["nac"]);
+  });
+
+  it("os campos pesquisáveis do Nacional não trazem Despachante, Cia., AWB, Envio nem o status herdado", () => {
+    const campos = camposPesquisaveis(nac).join("\n");
+    for (const ausente of ["star customs", "lufthansa", "020-12345675", "air cargo", "em transito"]) {
+      expect(campos, ausente).not.toContain(ausente);
+    }
+    const daImportacao = camposPesquisaveis(imp).join("\n");
+    for (const presente of ["star customs", "lufthansa", "020-12345675", "air cargo", "em transito"]) {
+      expect(daImportacao, presente).toContain(presente);
+    }
+  });
+});

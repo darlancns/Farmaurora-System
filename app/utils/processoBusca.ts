@@ -1,5 +1,6 @@
 import { ROTULOS_BRAND_MEDICAMENTO, STATUS_PROCESSO_LABELS, isBrandMedicamento } from "#shared/constants/processos";
 import type { Processo } from "#shared/types/processo";
+import { ehNacional, envioEfetivo, rotuloStatus } from "#shared/utils/compraNacional";
 import { rotuloCompraNacional } from "./processoCompra";
 import { controlesEntregaParaTela } from "./processoControlesEntrega";
 import { normalizarSemPontuacao, normalizeText } from "./search";
@@ -85,8 +86,16 @@ interface IndiceProcesso {
  * Protocolo", "DIR no Drive"), só em Entregue, só se o controle se aplica e tem valor (processoControlesEntrega.ts); o status e o brand entram pelo RÓTULO da tela ("Em trânsito", "Referência"), não pelo valor interno.
  * "compra nacional" só na compra nacional (processoCompra.ts); Importação não entra. "nacional" sozinho também acha o
  * fornecedor "Nacional", como sempre achou.
+ *
+ * Compra Nacional: os campos de Importação que podem estar gravados (herdados), mas não valem para ela, NÃO entram —
+ * Despachante, Cia. aérea, Nº AWB (também pelos dígitos, ver `indiceDe`) e o Envio (lido por `envioEfetivo`). Sem Envio,
+ * o controle "DIR e Protocolo" do Entregue também não entra (DIR nunca no Nacional); o "Pagamento da transportadora" vale
+ * como hoje. O status entra pelo rótulo do Nacional ("Em andamento" ou "Entregue", rotuloStatus), não pelo herdado.
+ * A Importação não muda.
  */
 export function camposPesquisaveis(processo: Processo): string[] {
+  const nacional = ehNacional(processo);
+  const envio = envioEfetivo(processo);
   const campos = [
     norm(processo.paciente),
     norm(processo.pasta),
@@ -95,21 +104,21 @@ export function camposPesquisaveis(processo: Processo): string[] {
     norm(processo.responsavelOperacional),
     norm(processo.consultor),
     norm(processo.fornecedor),
-    norm(processo.despachante),
-    norm(processo.companhiaAerea),
-    norm(processo.numeroAwb),
+    nacional ? "" : norm(processo.despachante),
+    nacional ? "" : norm(processo.companhiaAerea),
+    nacional ? "" : norm(processo.numeroAwb),
     norm(processo.transportadoraNacional?.nome),
-    norm(processo.modalEnvio),
+    norm(envio),
     norm(processo.numeroProcesso),
     norm(processo.localEntrega),
-    norm(STATUS_PROCESSO_LABELS[processo.status]),
+    norm(nacional ? rotuloStatus(processo.status, processo.compra) : STATUS_PROCESSO_LABELS[processo.status]),
     norm(rotuloCompraNacional(processo)),
   ];
   for (const medicamento of processo.medicamentos ?? []) {
     campos.push(norm(medicamento?.nome), norm(medicamento?.laboratorio));
     campos.push(isBrandMedicamento(medicamento?.brand) ? norm(ROTULOS_BRAND_MEDICAMENTO[medicamento.brand]) : "");
   }
-  for (const controle of controlesEntregaParaTela(processo)) campos.push(norm(controle.texto));
+  for (const controle of controlesEntregaParaTela({ ...processo, modalEnvio: envio ?? undefined })) campos.push(norm(controle.texto));
   if (processo.statusPagamento === "pago") campos.push("pago");
   else if (processo.statusPagamento === "pendente") campos.push("pendente");
   return campos.filter(Boolean);
@@ -125,7 +134,7 @@ function indiceDe(processo: Processo): IndiceProcesso {
     texto: camposPesquisaveis(processo).join("\n"),
     pasta: normalizarPasta(processo.pasta),
     ordem: normalizarOrdem(processo.numeroPo ?? ""),
-    awb: (processo.numeroAwb ?? "").replace(/\D+/g, ""),
+    awb: ehNacional(processo) ? "" : (processo.numeroAwb ?? "").replace(/\D+/g, ""), // Nacional não tem AWB
   };
   INDICES.set(processo, indice);
   return indice;
