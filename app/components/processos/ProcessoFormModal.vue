@@ -3,6 +3,7 @@ import type { NewProcessoDTO, Processo, ProcessoFormPatchPayload } from "#shared
 import type { CadastrosFollowUp } from "#shared/types/Cadastro";
 import type { ItemConsultor } from "#shared/utils/consultorRegra";
 import { computed, nextTick, ref } from "vue";
+import { useArquivosDoFormulario } from "../../composables/useArquivosDoFormulario";
 import { MENSAGEM_CONFLITO_EDICAO } from "../../composables/useConflitoEdicaoProcesso";
 import { useProcessoForm } from "../../composables/useProcessoForm";
 import { BOTAO_FECHAR_HOVER_CLASS, BOTAO_ICONE_CLASS } from "../../utils/botaoIcone";
@@ -13,6 +14,7 @@ import AppSelect from "../AppSelect.vue";
 import BaseModal from "../BaseModal.vue";
 import ProcessoEntregaModal from "./ProcessoEntregaModal.vue";
 import ProcessoFormDatas from "./ProcessoFormDatas.vue";
+import ProcessoFormDocumentos from "./ProcessoFormDocumentos.vue";
 import ProcessoFormMedicamentos from "./ProcessoFormMedicamentos.vue";
 import ProcessoRemessaStepper from "./ProcessoRemessaStepper.vue";
 import {
@@ -52,7 +54,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  submit: [payload: NewProcessoDTO];
+  // `arquivos`: os documentos escolhidos no bloco "Documentos" (só ao criar). Só vai quando há algum: sem arquivos o evento é o de sempre.
+  submit: [payload: NewProcessoDTO, arquivos?: File[]];
   update: [id: string, payload: ProcessoFormPatchPayload];
   // "Recarregar dados atuais": descarta o que está sendo editado e abre a versão atual do servidor.
   recarregar: [];
@@ -108,6 +111,10 @@ const {
   () => props.editingProcesso,
   () => props.cadastros,
 );
+
+// Bloco "Documentos" (só ao criar): os arquivos escolhidos ficam aqui, no formulário. Fechar ou cancelar o desmonta e a lista se perde (nada foi
+// enviado ainda); só depois de o processo ser criado é que a página os entrega à fila de envio (ver useSalvarNovoProcesso).
+const documentos = useArquivosDoFormulario();
 
 // Consultor: os ATIVOS do Cadastro (+ o valor atual do processo, se inativo ou fora do Cadastro).
 const consultorOptions = computed(() => montarConsultorOptions(form.consultor, props.consultores ?? []));
@@ -171,7 +178,9 @@ function enviar(entregaConfirmada: boolean): void {
     return;
   }
 
-  emit("submit", { ...resultado.payload, atualizacoes: [] });
+  const novo: NewProcessoDTO = { ...resultado.payload, atualizacoes: [] };
+  if (documentos.arquivos.value.length > 0) emit("submit", novo, documentos.paraEnvio());
+  else emit("submit", novo);
 }
 
 function aoConfirmarEntrega(dataEntrega: string): void {
@@ -532,6 +541,17 @@ function aoCancelarEntrega(): void {
               + Pendência
             </button>
           </fieldset>
+
+          <!-- Documentos: só ao CRIAR (ao editar, os documentos ficam na barra lateral do processo). É um <div>, não um fieldset, logo depois de
+               Pendências, sem order-*. Os arquivos só seguem depois que o processo for criado. -->
+          <ProcessoFormDocumentos
+            v-if="!editingProcesso"
+            :arquivos="documentos.arquivos.value"
+            :recusas="documentos.recusas.value"
+            @escolher="documentos.escolher"
+            @remover="documentos.remover"
+            @fechar-aviso="documentos.fecharAviso"
+          />
         </div>
 
         <div
