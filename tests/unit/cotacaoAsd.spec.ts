@@ -183,3 +183,27 @@ describe("filtrarPorCotacao", () => {
     expect(filtrarPorCotacao(lote, "asd").map((p) => p.id)).toEqual(["sem", "semEnvio"]);
   });
 });
+
+// Compra Nacional (Etapa 3): nunca entra em "Cotações ASD" — não tem Envio nem transportadora. Defesa em profundidade: a aba
+// Nacional nem usa o filtro, mas a regra vale na própria função.
+describe("cotacaoAsd — compra Nacional nunca entra", () => {
+  it("Importação sem Cotação entra (sem o campo compra e marcada); o MESMO processo como Nacional não", () => {
+    expect(cotacaoAsd(proc())).toBe(true);
+    expect(cotacaoAsd(proc({ compra: "importacao" }))).toBe(true);
+    expect(cotacaoAsd(proc({ compra: "nacional" }))).toBe(false);
+  });
+
+  it("Nacional com Envio e transportadora herdados da Importação, em qualquer status: não entra", () => {
+    const herdado = { modalEnvio: "Air Cargo", transportadoraNacional: { nome: "AJC" } } as Partial<Processo>;
+    expect(cotacaoAsd(proc(herdado))).toBe(true);
+    for (const status of ["elaboracao_fornecedores", "em_transito", "desembaraco", "liberado"] as const) {
+      expect(cotacaoAsd(proc({ ...herdado, status, compra: "nacional" })), status).toBe(false);
+    }
+  });
+
+  it("filtrarPorCotacao('asd') tira o Nacional e mantém a Importação", () => {
+    const lista = [proc({ id: "imp" }), proc({ id: "nac", compra: "nacional" })];
+    expect(filtrarPorCotacao(lista, "asd").map((p) => p.id)).toEqual(["imp"]);
+    expect(filtrarPorCotacao(lista, "").map((p) => p.id)).toEqual(["imp", "nac"]);
+  });
+});

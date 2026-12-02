@@ -1,5 +1,6 @@
 import { precisaDespachanteTransportadora } from "../constants/processos";
 import type { Processo } from "../types/processo";
+import { ehNacional } from "./compraNacional";
 
 // Filtro "Cotações ASD" do Follow-Up: ASD = "a ser definido". Lista os processos que ainda estão sem a cotação
 // da transportadora nacional. Função pura, sem I/O: usa só o que a página já carregou. NUNCA grava "ASD" em campo.
@@ -11,11 +12,13 @@ import type { Processo } from "../types/processo";
  *  2. o processo NÃO está na aba Entregues (`status === "entregue"`, a mesma regra de separarAbas);
  *  3. o Envio NÃO é "Courier Simples" (nesse envio o bloco Transportadora nacional nem aparece no formulário —
  *     `precisaDespachanteTransportadora`, a mesma condição de showDespachanteTransportadora). Processo SEM Envio entra.
+ *  4. NÃO é compra Nacional (sem Envio nem transportadora; defesa em profundidade: a aba Nacional nem usa o filtro).
  *
  * Nota de leitura: o mapper só devolve `transportadoraNacional` quando a coluna Nome não é NULL, então uma cotação
  * "órfã" (sem nome) não chega aqui — e o formulário também a mostra vazia.
  */
-export function cotacaoAsd(processo: Pick<Processo, "status" | "modalEnvio" | "transportadoraNacional">): boolean {
+export function cotacaoAsd(processo: Pick<Processo, "status" | "modalEnvio" | "transportadoraNacional" | "compra">): boolean {
+  if (ehNacional(processo)) return false;
   if (processo.status === "entregue") return false;
   if (!precisaDespachanteTransportadora(processo.modalEnvio)) return false;
   return cotacaoVazia(processo.transportadoraNacional?.cotacao);
