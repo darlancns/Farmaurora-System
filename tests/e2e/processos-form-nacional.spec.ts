@@ -49,11 +49,13 @@ const ESCONDIDOS = [
 ];
 const AVISO = "Envio e datas de importação ficam guardados e voltam se a compra voltar a ser Importação.";
 
-// Nacional que já foi Importação: Envio, Cia., AWB, Despachante e datas de Importação guardados.
+// Nacional que já foi Importação: Envio, Cia., AWB, Despachante e datas de Importação guardados. Nasce Importação Em trânsito
+// e vira Nacional por um PATCH só da Compra (o servidor recusa criar um Nacional Em trânsito; trocar só a Compra passa e não
+// regrava o status, que o servidor passa a ler como Em andamento).
 const NACIONAL_GUARDADO = {
   paciente: `TESTE Nacional Guardado ${RUN}`,
   pasta: "2026 - 961",
-  compra: "nacional",
+  compra: "importacao",
   empresa: "FARMAURORA",
   consultor: "Dani",
   responsavelOperacional: "Rebeca",
@@ -150,6 +152,9 @@ test.describe("/processos — formulário da compra Nacional", () => {
       const res = await page.request.post("/api/processos", { data: NACIONAL_GUARDADO });
       expect(res.ok(), `POST /api/processos: ${res.status()}`).toBe(true);
       nacionalId = ((await res.json()) as { id: string }).id;
+      const virou = await page.request.patch(`/api/processos/${nacionalId}`, { data: { compra: "nacional", parcial: true } });
+      expect(virou.ok(), `PATCH compra: ${virou.status()}`).toBe(true);
+      expect(((await virou.json()) as { status: string }).status).toBe("elaboracao_fornecedores");
     } finally {
       await page.close();
     }
@@ -240,7 +245,9 @@ test.describe("/processos — formulário da compra Nacional", () => {
         await escolher(page, "pf-compra", "Importação");
         await expect(page.locator("#processo-form fieldset")).toHaveCount(5);
         await expect(page.locator("#pf-awb")).toHaveValue("957-12345678");
-        await expect(page.locator("#pf-status")).toHaveText(/Em trânsito/);
+        // O servidor entrega o Nacional com o status efetivo (Em andamento = elaboracao_fornecedores): de volta à Importação, o
+        // select mostra "Na origem". O Em trânsito continua no banco (o formulário não manda status sem mudança) e volta ao salvar.
+        await expect(page.locator("#pf-status")).toHaveText(/Na origem/);
         await expect(page.locator("#pf-aviso-importacao-guardada")).toHaveCount(0);
       });
 
