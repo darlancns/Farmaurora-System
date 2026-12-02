@@ -30,11 +30,12 @@ import {
   filtrarPorMandado,
   filtrarPorStatus,
   haProcessoComMs,
-  separarAbas,
+  separarListasComNacional,
   type FiltroCotacao,
   type FiltroMandado,
 } from "../utils/processoListas";
 import { contarProcessosPorPasta } from "../utils/remessaNaLinha";
+import { ehNacional } from "#shared/utils/compraNacional";
 import {
   DESTAQUE_PROCESSO_MS,
   planejarFocoProcesso,
@@ -57,6 +58,7 @@ import ProcessoGroupList from "../components/processos/ProcessoGroupList.vue";
 import ProcessoKanban from "../components/processos/ProcessoKanban.vue";
 import ProcessoPainel from "../components/processos/ProcessoPainel.vue";
 import ProcessoDeliveredList from "../components/processos/ProcessoDeliveredList.vue";
+import ProcessoNacionalList from "../components/processos/ProcessoNacionalList.vue";
 import ProcessoFiltrosSheet from "../components/processos/ProcessoFiltrosSheet.vue";
 import ProcessoFormModal from "../components/processos/ProcessoFormModal.vue";
 import ProcessoEntregaModal from "../components/processos/ProcessoEntregaModal.vue";
@@ -93,8 +95,12 @@ const VISAO_OPTIONS: AppSelectOption<VisaoProcessos>[] = [
 ];
 
 
-type Tab = "andamento" | "entregues";
+// Abas da Lista (no Kanban não há abas). "Nacional" fica com TODOS os processos de compra Nacional (em andamento e
+// entregues); Em andamento e Entregues, só com a Importação. A aba não é lembrada: recarregar volta para Em andamento.
+type Tab = "andamento" | "entregues" | "nacional";
 const activeTab = ref<Tab>("andamento");
+// A aba Nacional está à vista? (só na Lista)
+const naAbaNacional = computed<boolean>(() => !mostrarKanban.value && activeTab.value === "nacional");
 
 const searchQuery = ref("");
 // Lido por leitor de tela (aria-label) e no balão do mouse (title): o texto de ajuda da caixa é curto, a lista completa fica aqui.
@@ -110,64 +116,80 @@ const mandadoFilter = ref<FiltroMandado>("");
 // Abaixo de lg os 4 selects moram no bottom sheet (ProcessoFiltrosSheet), aberto
 // pelo ícone ao lado da busca; a bolinha do ícone conta quantos estão ativos.
 const showFiltros = ref(false);
-// No Kanban o filtro Status não existe (cada status é uma coluna): não aparece, não conta na bolinha e não filtra.
-const filtrosAtivos = computed<number>(
-  () =>
-    [
-      mostrarKanban.value ? "" : statusFilter.value,
-      empresaFilter.value,
-      responsavelFilter.value,
-      cotacaoFilter.value,
-      mandadoFilter.value,
-    ].filter(Boolean).length,
+// No Kanban o filtro Status não existe (cada status é uma coluna): não aparece, não conta na bolinha e não filtra. Na aba
+// Nacional só Empresa e Responsável valem (Status, Cotações ASD e Mandado não se aplicam ao Nacional): só eles contam.
+const filtrosAtivos = computed<number>(() =>
+  (naAbaNacional.value
+    ? [empresaFilter.value, responsavelFilter.value]
+    : [
+        mostrarKanban.value ? "" : statusFilter.value,
+        empresaFilter.value,
+        responsavelFilter.value,
+        cotacaoFilter.value,
+        mandadoFilter.value,
+      ]
+  ).filter(Boolean).length,
 );
 
-const filteredProcessos = computed<Processo[]>(() => {
-  let list = processos.value;
+// Defesa em profundidade: o servidor já entrega só os processos do próprio consultor, mas garantimos aqui também.
+const processosDoEscopo = computed<Processo[]>(() =>
+  role.value === "consultor" && consultorNome.value
+    ? processos.value.filter((p) => p.consultor === consultorNome.value)
+    : processos.value,
+);
 
-  // Defesa em profundidade: o servidor já entrega só os processos do próprio
-  // consultor, mas garantimos aqui também.
-  if (role.value === "consultor" && consultorNome.value) {
-    list = list.filter((p) => p.consultor === consultorNome.value);
-  }
-
-  if (!mostrarKanban.value) list = filtrarPorStatus(list, statusFilter.value);
+// Filtros que valem para TODAS as abas (e o Kanban): Empresa, Responsável e a busca. Busca antiga (texto inteiro em paciente,
+// pasta ou Nº Ordem) OU todas as palavras em qualquer campo (utils/processoBusca.ts). A pasta ignora espaços e hífens
+// ("2026-375", "2026 375" e "375" acham "2026 - 375"); o PO também ignora pontuação e maiúsculas ("po26100471", "PO26-10-0471"
+// e "26-10-0471" acham "PO26-10-0471"). Todos os filtros olham um processo por vez: a ordem entre eles não muda o resultado.
+const filtradosComuns = computed<Processo[]>(() => {
+  let list = processosDoEscopo.value;
   if (empresaFilter.value) {
     list = list.filter((p) => p.empresa === empresaFilter.value);
   }
   if (responsavelFilter.value) {
     list = list.filter((p) => p.responsavelOperacional === responsavelFilter.value);
   }
-  // "Cotações ASD": sem a cotação da transportadora nacional (nunca Entregues nem Courier Simples).
-  list = filtrarPorCotacao(list, cotacaoFilter.value);
-  // "Mandado de Segurança": só com MS anexado (Lista, Kanban e Entregues usam esta mesma lista).
-  list = filtrarPorMandado(list, mandadoFilter.value);
-  // Busca antiga (texto inteiro em paciente, pasta ou Nº Ordem) OU todas as palavras em qualquer campo (utils/processoBusca.ts).
-  // A pasta ignora espaços e hífens ("2026-375", "2026 375" e "375" acham "2026 - 375"); o PO também ignora pontuação e
-  // maiúsculas ("po26100471", "PO26-10-0471" e "26-10-0471" acham "PO26-10-0471").
   return filtrarPorBusca(list, searchQuery.value);
 });
+
+// Filtros SÓ da Importação (abas Em andamento e Entregues, e o Kanban): Status (só na Lista), Cotações ASD e Mandado. Nunca
+// tocam a aba Nacional, mesmo ligados e escondidos.
+function filtrarImportacao(list: Processo[]): Processo[] {
+  if (!mostrarKanban.value) list = filtrarPorStatus(list, statusFilter.value);
+  // "Cotações ASD": sem a cotação da transportadora nacional (nunca Entregues nem Courier Simples).
+  list = filtrarPorCotacao(list, cotacaoFilter.value);
+  // "Mandado de Segurança": só com MS anexado (Lista e Kanban).
+  return filtrarPorMandado(list, mandadoFilter.value);
+}
+
+// As três abas: o Nacional SÓ na aba Nacional; Em andamento e Entregues só com a Importação (separarListasComNacional).
+const listas = computed(() => separarListasComNacional(filtradosComuns.value));
+
+// A Importação visível com todos os filtros, na ordem do servidor: o que o Kanban mostra (sem nenhum Nacional nas colunas nem
+// nos contadores) e o que conta como "visível" ao ir até um processo.
+const filteredProcessos = computed<Processo[]>(() =>
+  filtrarImportacao(filtradosComuns.value.filter((p) => !ehNacional(p))),
+);
 
 // "Remessa N" na linha: N > 1 OU pasta repetida. A contagem por pasta usa TODOS os processos carregados (Andamento +
 // Entregues), nunca a lista filtrada pela busca/filtros — ver utils/remessaNaLinha.ts.
 const contagemPasta = computed(() => contarProcessosPorPasta(processos.value));
 
-// O filtro "Mandado de Segurança" só aparece se ao menos um processo VISÍVEL tem MS (o consultor: um processo dele).
-// Se a opção sumir (alguém apagou o último MS) com o filtro ligado, ele volta para "todos" — nada fica escondido
-// por um filtro que não está mais na tela.
-const mostrarFiltroMandado = computed(() =>
-  haProcessoComMs(
-    role.value === "consultor" && consultorNome.value
-      ? processos.value.filter((p) => p.consultor === consultorNome.value)
-      : processos.value,
-  ),
-);
+// O filtro "Mandado de Segurança" só existe se ao menos um processo VISÍVEL de Importação tem MS (o consultor: um processo
+// dele); um Nacional com MS herdado não o faz aparecer. Se a opção sumir (alguém apagou o último MS) com o filtro ligado, ele
+// volta para "todos" — nada fica escondido por um filtro que não está mais na tela.
+const mostrarFiltroMandado = computed(() => haProcessoComMs(processosDoEscopo.value.filter((p) => !ehNacional(p))));
 watch(mostrarFiltroMandado, (mostra) => {
   if (!mostra) mandadoFilter.value = "";
 });
+// Na tela: além de existir, o filtro não aparece na aba Nacional (não se aplica a ela).
+const mostrarControleMandado = computed(() => mostrarFiltroMandado.value && !naAbaNacional.value);
 
-const andamentoList = computed(() => separarAbas(filteredProcessos.value).andamento);
-const entregueList = computed(() => separarAbas(filteredProcessos.value).entregues);
+const andamentoList = computed(() => filtrarImportacao(listas.value.andamento));
+const entregueList = computed(() => filtrarImportacao(listas.value.entregues));
+// Aba Nacional: só Empresa, Responsável e a busca.
+const nacionalList = computed(() => listas.value.nacional);
 
 // Abertura automática ao buscar: só os grupos com resultado (nenhum processo abre sozinho). O estado vive na página
 // (trocar de aba não perde nada); ao apagar a busca volta ao que estava antes de digitar. Ver utils/processoBusca.ts.
@@ -566,8 +588,9 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
             <AppSelect id="filtro-cotacao" v-model="cotacaoFilter" :options="COTACAO_FILTER_OPTIONS" />
           </div>
 
-          <!-- Mandado de Segurança: só com ao menos um processo com "MS Anexado em"; Lista (as duas abas) e Kanban. -->
-          <div v-if="mostrarFiltroMandado" id="filtro-mandado-campo" class="hidden shrink-0 lg:block lg:w-fit">
+          <!-- Mandado de Segurança: só com ao menos um processo de Importação com "MS Anexado em"; Lista (Em andamento e
+               Entregues) e Kanban. Na aba Nacional não aparece (não se aplica a ela). -->
+          <div v-if="mostrarControleMandado" id="filtro-mandado-campo" class="hidden shrink-0 lg:block lg:w-fit">
             <AppSelect
               id="filtro-mandado"
               v-model="mandadoFilter"
@@ -612,6 +635,17 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
           >
             Entregues ({{ entregueList.length }})
           </button>
+          <!-- Nacional: TODOS os processos de compra Nacional (em andamento e entregues). Só Empresa, Responsável e a busca
+               valem para ela (e para o contador). -->
+          <button
+            id="tab-nacional"
+            type="button"
+            class="flex-1 border-b-[3px] px-3.5 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2"
+            :class="activeTab === 'nacional' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
+            @click="activeTab = 'nacional'"
+          >
+            Nacional ({{ nacionalList.length }})
+          </button>
         </div>
       </template>
     </GlobalHeader>
@@ -639,7 +673,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       @delete="handleDelete"
     />
     <ProcessoDeliveredList
-      v-else
+      v-else-if="activeTab === 'entregues'"
       :processos="entregueList"
       :readonly="!canWriteProcessos"
       :foco-id="focoId"
@@ -649,6 +683,13 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       @edit="openEditForm"
       @delete="handleDelete"
       @patch="handlePatch"
+    />
+    <ProcessoNacionalList
+      v-else
+      :processos="nacionalList"
+      :foco-id="focoId"
+      :selecionado-id="selecionadoId"
+      @abrir="abrirPainel"
     />
 
     <!-- Barra lateral do processo: Kanban e Lista (z-880, abaixo do formulário e dos ConfirmDialog). -->
@@ -697,7 +738,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       v-model:responsavel="responsavelFilter"
       v-model:cotacao="cotacaoFilter"
       v-model:mandado="mandadoFilter"
-      :show-mandado="mostrarFiltroMandado"
+      :show-mandado="mostrarControleMandado"
       :show-status="!mostrarKanban && activeTab === 'andamento'"
       :show-cotacao="mostrarKanban || activeTab === 'andamento'"
       @close="showFiltros = false"
