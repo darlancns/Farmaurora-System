@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp, defineComponent, h, nextTick, type App } from "vue";
 import type { NewProcessoDTO, Processo, ProcessoFormPatchPayload } from "#shared/types/processo";
 import ProcessoFormModal from "../../app/components/processos/ProcessoFormModal.vue";
+import { useProcessoForm } from "../../app/composables/useProcessoForm";
 import { controleEntregaAplicavel } from "../../app/utils/processoFormPayload";
 import { montarProcesso, type FollowUpRow } from "../../server/utils/processoMappers";
 import { CADASTROS_FOLLOWUP_FIXTURE } from "./helpers/cadastrosFollowUpFixtures";
@@ -685,6 +686,19 @@ describe("compra Nacional: sem DIR; Pagamento da transportadora pelo nome", () =
     const patch = nafio(saida.update[0]![1]);
     expect(patch).toMatchObject({ status: "entregue", pagamentoTransportadora: "pendente" });
     expect(patch).not.toHaveProperty("dirProtocolo");
+  });
+
+  // A regra do composable, sem depender de o select do DIR morar dentro do bloco Envio (que já some no Nacional).
+  it("composable: no Nacional mostrarDirProtocolo é falso mesmo Entregue com Courier guardado; na Importação, verdadeiro", () => {
+    for (const envio of [SIMPLES, FORMAL]) {
+      const f = useProcessoForm(() =>
+        processo({ compra: "nacional", status: "entregue", data_entrega: "2026-11-10", modal_envio: envio, transportadora_nacional_nome: "AJC" }),
+      );
+      expect(f.mostrarDirProtocolo.value, envio).toBe(false);
+      expect(f.mostrarPagamentoTransportadora.value, envio).toBe(true);
+      f.form.compra = "importacao";
+      expect(f.mostrarDirProtocolo.value, envio).toBe(true);
+    }
   });
 
   it("controle: a mesma Importação com Courier Simples ganha o DIR padrão e não mostra o pagamento", async () => {
