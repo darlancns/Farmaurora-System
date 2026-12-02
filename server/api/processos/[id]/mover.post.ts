@@ -6,6 +6,8 @@ import { LIMITE_ATUALIZACOES_POR_PROCESSO, STATUS_PROCESSO_LABELS } from "../../
 import { podeEscrever } from "../../../../shared/utils/permissoesPagina";
 import { dataDaAtualizacaoStatus, textoStatusAlterado } from "../../../../shared/utils/moverStatus";
 import { padroesAoEntregar } from "../../../../shared/utils/entregaPadroes";
+import { ehNacional, statusEfetivo } from "../../../../shared/utils/compraNacional";
+import { erroStatusDoNacional } from "../../../utils/processoValidation";
 import type { AuthUser } from "../../../../shared/types/auth";
 import type { Processo } from "../../../../shared/types/processo";
 
@@ -25,6 +27,9 @@ import type { Processo } from "../../../../shared/types/processo";
  * transportadora, DIR), calculados a partir de `atual` — só no que está vazio. Sair de Entregue não limpa nada. Não toca em
  * status_outro.
  * Em trânsito → Desembaraço por aqui NÃO é o "Chegou?": não usa o texto "Chegada confirmada" nem mexe no aviso.
+ * Compra Nacional: só Em andamento (elaboracao_fornecedores) e Entregue; outro status = 400 (erroStatusDoNacional). O status
+ * atual é o EFETIVO (statusEfetivo): mover para ele é "sem mudança" (200, nada gravado, o processo como está), não erro; e a
+ * atualização usa os rótulos do Nacional ("de Em andamento para Entregue"), nunca o status antigo da Importação.
  * A atualização nova avisa o consultor do processo (falha do aviso só é registrada no log).
  * Responde com o processo atualizado.
  */
@@ -55,7 +60,14 @@ export default defineEventHandler(async (event): Promise<Processo> => {
       statusMessage: "Este processo foi alterado por outra pessoa. Recarregue e tente de novo.",
     });
   }
-  if (atual.status === pedido.status) {
+  const erroNacional = erroStatusDoNacional(pedido.status, atual.compra);
+  if (erroNacional) {
+    throw createError({ statusCode: 400, statusMessage: erroNacional });
+  }
+  const statusAtual = statusEfetivo(atual.status, atual.compra);
+  if (statusAtual === pedido.status) {
+    // Nacional já no status pedido (inclusive um Desembaraço antigo lido como Em andamento): sem mudança, nada a gravar.
+    if (ehNacional(atual)) return atual;
     throw createError({
       statusCode: 400,
       statusMessage: `O processo já está em ${STATUS_PROCESSO_LABELS[pedido.status]}.`,
@@ -73,7 +85,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     ...atualizacoesAntes,
     {
       data: dataDaAtualizacaoStatus(agora, pedido.dataEntrega),
-      texto: textoStatusAlterado(atual.status, pedido.status, agora, pedido.dataEntrega),
+      texto: textoStatusAlterado(statusAtual, pedido.status, agora, pedido.dataEntrega, atual.compra),
     },
   ];
   // Ao entregar: a Data de entrega e os padrões (só campo vazio) vão no mesmo UPDATE. `parcial` faz `datas` tocar só essa chave.

@@ -1,5 +1,5 @@
-import { STATUS_PROCESSO_LABELS } from "../constants/processos";
-import type { StatusProcesso } from "../types/processo";
+import type { StatusProcesso, TipoCompraProcesso } from "../types/processo";
+import { rotuloStatus } from "./compraNacional";
 import { formatarDiaMes, hojeBrasilia } from "./dataBrasilia";
 
 // Texto e data da atualização gravada quando o processo muda de coluna no Kanban (POST /api/processos/:id/mover).
@@ -8,15 +8,17 @@ import { formatarDiaMes, hojeBrasilia } from "./dataBrasilia";
 
 /**
  * "Status alterado de {rótulo antigo} para {rótulo novo} em DD/MM." — DD/MM de hoje em Brasília; ao ENTREGAR, a Data de entrega
- * confirmada (`dataISO`, "AAAA-MM-DD"), que pode não ser hoje.
+ * confirmada (`dataISO`, "AAAA-MM-DD"), que pode não ser hoje. Os rótulos são os da compra (rotuloStatus): na Importação (ou sem
+ * `compra`) os de sempre; no Nacional "Em andamento" e "Entregue".
  */
 export function textoStatusAlterado(
   de: StatusProcesso,
   para: StatusProcesso,
   agora: Date = new Date(),
   dataISO?: string,
+  compra?: TipoCompraProcesso | null,
 ): string {
-  return `Status alterado de ${STATUS_PROCESSO_LABELS[de]} para ${STATUS_PROCESSO_LABELS[para]} em ${formatarDiaMes(
+  return `Status alterado de ${rotuloStatus(de, compra)} para ${rotuloStatus(para, compra)} em ${formatarDiaMes(
     dataISO || hojeBrasilia(agora),
   )}.`;
 }

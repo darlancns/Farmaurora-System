@@ -10,6 +10,7 @@ import {
   erroDataEntregaFutura,
   erroDatasIso,
   erroIdProcesso,
+  erroStatusDoNacional,
   erroStatusLegado,
   erroTipoCompra,
   erroValoresEntrega,
@@ -67,6 +68,12 @@ export default defineEventHandler(async (event): Promise<Processo> => {
       statusCode: 400,
       statusMessage: "Dados do processo inválidos ou incompletos.",
     });
+  }
+
+  // Compra Nacional: só os status Em andamento e Entregue (outro status = 400, ver erroStatusDoNacional).
+  const erroNacional = erroStatusDoNacional(body.status, body.compra ?? TIPO_COMPRA_PADRAO);
+  if (erroNacional) {
+    throw createError({ statusCode: 400, statusMessage: erroNacional });
   }
 
   // Consultor: só um consultor ATIVO do Cadastro (fonte única de consultores). Na criação não há valor antigo a tolerar.

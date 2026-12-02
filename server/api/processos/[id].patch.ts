@@ -12,9 +12,11 @@ import {
   erroModalCiaNoPatch,
   erroNumeroPo,
   erroNumeroRemessa,
+  compraResultante,
   erroCombinacaoEntrega,
   erroDataEntregaFutura,
   erroDatasIso,
+  erroStatusDoNacional,
   erroStatusLegado,
   erroTipoCompra,
   erroValoresEntrega,
@@ -98,6 +100,22 @@ export default defineEventHandler(async (event): Promise<Processo> => {
       throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
     }
     return armazenado;
+  }
+
+  // Compra Nacional (a do corpo, senão a gravada): o pedido com um status fora dos 2 do Nacional (Em andamento e Entregue) é 400
+  // (erroStatusDoNacional). Pedido sem status nunca é conferido (trocar só a Compra passa e não regrava o status). A linha só é
+  // lida quando o status do pedido seria recusado num Nacional e o corpo não diz a Compra; sem linha, segue (o 404 vem depois).
+  const statusPedido = (body as Record<string, unknown>).status;
+  if (erroStatusDoNacional(statusPedido, "nacional")) {
+    let compra = compraResultante(body, undefined);
+    if (compra === undefined) {
+      if (armazenado === undefined) armazenado = await getProcesso(id);
+      compra = armazenado?.compra;
+    }
+    const erroNacional = erroStatusDoNacional(statusPedido, compra);
+    if (erroNacional) {
+      throw createError({ statusCode: 400, statusMessage: erroNacional });
+    }
   }
 
   // Consultor no patch: só um consultor ATIVO do Cadastro (fonte única de consultores); o valor IGUAL ao já gravado (consultor

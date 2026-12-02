@@ -35,7 +35,7 @@ import { NUMERO_REMESSA_ERRO, normalizarNumeroRemessa, numeroRemessaValido } fro
 import { normalizarLaboratorio, tamanhoLaboratorio } from "../../shared/utils/laboratorio";
 import { ehDataFutura, parseDataISO } from "../../shared/utils/dataBrasilia";
 import { controleDirDoModal, dirValidoParaModal, transportadoraDoPagamento } from "../../shared/utils/entregaPadroes";
-import { envioEfetivo } from "../../shared/utils/compraNacional";
+import { ehNacional, envioEfetivo, STATUS_NACIONAL } from "../../shared/utils/compraNacional";
 import { isIdNovoProcessoValido, MENSAGEM_ID_PROCESSO_INVALIDO } from "../../shared/utils/idNovoProcesso";
 
 function isNonEmptyString(value: unknown): value is string {
@@ -200,6 +200,21 @@ export function compraResultante(
 ): TipoCompraProcesso | null | undefined {
   const valor = body && typeof body === "object" ? (body as Record<string, unknown>).compra : undefined;
   return isTipoCompra(valor) ? valor : gravada;
+}
+
+// ── Status da compra Nacional ───────────────────────────────────────────────────────────────────────────
+// O Nacional só tem 2 status (STATUS_NACIONAL): Em andamento (gravado como elaboracao_fornecedores) e Entregue. Um PEDIDO que
+// traz outro status (Em trânsito, Desembaraço, Liberado) para um processo que fica Nacional é 400. Pedido SEM status (ex.: só
+// trocar a Compra de um processo em Desembaraço) não é recusado nem regrava o status: o valor antigo fica no banco e a leitura
+// o mostra como Em andamento (statusEfetivo, em montarProcesso).
+
+export const ERRO_STATUS_NACIONAL = "Compra nacional só aceita os status Em andamento e Entregue.";
+
+// Mensagem do 400 quando a compra resultante é Nacional e o pedido traz um status fora dos 2; null nos outros casos (status
+// ausente, Importação).
+export function erroStatusDoNacional(status: unknown, compra: TipoCompraProcesso | null | undefined): string | null {
+  if (status === undefined || !ehNacional({ compra })) return null;
+  return STATUS_NACIONAL.some((s) => s.valor === status) ? null : ERRO_STATUS_NACIONAL;
 }
 
 // ── Datas ISO (MS Anexado em, Prazo da ANVISA) ─────────────────────────────────────────────────────
