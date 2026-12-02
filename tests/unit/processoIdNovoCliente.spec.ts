@@ -184,6 +184,14 @@ describe("useCriarProcesso — o id vale por formulário aberto", () => {
     expect(posts()[0]!.body).not.toHaveProperty("id");
   });
 
+  it("mesmo COM id do formulário, o id devolvido é o do processo que o servidor respondeu (é nele que os documentos entram)", async () => {
+    responderPost = () => ({ status: 201, corpo: processoCriado("proc_que_o_servidor_confirmou") });
+    const { iniciar, criar } = useCriarProcesso();
+    iniciar();
+    await expect(criar(payload())).resolves.toEqual({ tipo: "criado", id: "proc_que_o_servidor_confirmou" });
+    expect(posts()[0]!.body!.id).toMatch(ID_VALIDO); // o POST levou o id do formulário, e ainda assim vale o da resposta
+  });
+
   it("encerrar esquece o id (nenhum id vai se ninguém abriu o formulário) e sem crypto o POST vai sem id", async () => {
     const { iniciar, encerrar, criar } = useCriarProcesso();
     iniciar();
