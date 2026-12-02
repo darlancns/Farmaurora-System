@@ -90,11 +90,12 @@ async function respiroAba(page: Page, id: string): Promise<{ acima: number; abai
   });
 }
 
-// Abaixo de lg, cada aba: toque >= 44px, texto numa linha só, centrado e com o mesmo respiro acima e abaixo (<= 1px).
+// Abaixo de lg, cada aba: toque >= 44px, texto em até 2 linhas, centrado e com o mesmo respiro acima e abaixo (<= 1px).
 async function verificarRespiroAba(page: Page, id: string): Promise<void> {
   const r = await respiroAba(page, id);
   expect(r.altura, `${id}: altura da aba`).toBeGreaterThanOrEqual(43.99);
-  expect(r.linhas, `${id}: texto numa linha só`).toBe(1);
+  // Três abas (Em andamento, Entregues, Nacional) dividem a largura: com contagem de 2 dígitos o número pode ir para a 2ª linha.
+  expect(r.linhas, `${id}: texto em até 2 linhas`).toBeLessThanOrEqual(2);
   expect(Math.abs(r.acima - r.abaixo), `${id}: respiro acima ${r.acima.toFixed(2)}px x abaixo ${r.abaixo.toFixed(2)}px`).toBeLessThanOrEqual(1);
   expect(r.desvio, `${id}: texto centralizado na vertical`).toBeLessThanOrEqual(1);
   console.log(`[medida] ${id}: acima ${r.acima.toFixed(2)}px, abaixo ${r.abaixo.toFixed(2)}px, aba ${r.altura}px`);

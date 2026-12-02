@@ -231,7 +231,7 @@ test.describe("/processos — aba Nacional", () => {
   }
 
   for (const largura of [320, 360, 390]) {
-    test(`celular ${largura}px: as três abas cabem numa linha, sem corte; cartões com alvo de 44px`, async ({ page }) => {
+    test(`celular ${largura}px: as três abas cabem sem corte nem rolagem ("Andamento"); cartões com alvo de 44px`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: 800 });
       await login(page);
       await abrirLista(page);
@@ -241,22 +241,33 @@ test.describe("/processos — aba Nacional", () => {
         const medida = await aba.evaluate((el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
+          const caixa = el.getBoundingClientRect();
+          const retangulos = [...range.getClientRects()].filter((r) => r.width > 0);
           return {
-            linhas: range.getClientRects().length,
-            cortado: el.scrollWidth > el.clientWidth + 1,
-            altura: el.getBoundingClientRect().height,
+            linhas: new Set(retangulos.map((r) => Math.round(r.top))).size,
+            // Nenhuma palavra passa da caixa do botão (cortada ou por cima da vizinha).
+            cortado: el.scrollWidth > el.clientWidth + 1 || retangulos.some((r) => r.left < caixa.left - 0.5 || r.right > caixa.right + 0.5),
+            altura: caixa.height,
           };
         });
-        expect(medida.linhas, `${id} numa linha`).toBe(1);
+        // De 320 a 390px as três não cabem numa linha só: o número pode descer para a 2ª linha.
+        expect(medida.linhas, `${id} em até 2 linhas`).toBeLessThanOrEqual(2);
         expect(medida.cortado, `${id} sem corte`).toBe(false);
         expect(medida.altura, `${id} alvo de 44px`).toBeGreaterThanOrEqual(44);
       }
       expect(await temOverflowHorizontal(page)).toBe(false);
+      // No celular "Em andamento" aparece como "Andamento" (o texto do botão segue "Em andamento (N)").
+      expect((await page.locator("#tab-andamento").innerText()).trim()).toMatch(/^Andamento \(\d+\)$/);
+      await expect(page.locator("#tab-andamento")).toContainText("Em andamento (");
 
       await page.locator("#tab-nacional").click();
       const linha = page.locator(`#btn-linha-processo-${ids!.nacional}`);
       await expect(linha).toBeVisible();
       expect((await linha.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      // Nome do paciente em até 2 linhas.
+      const nome = page.locator(`#nacional-paciente-${ids!.nacional}`);
+      const alturaLinha = await nome.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+      expect((await nome.boundingBox())!.height).toBeLessThanOrEqual(alturaLinha * 2 + 1);
       expect(await temOverflowHorizontal(page)).toBe(false);
     });
   }
