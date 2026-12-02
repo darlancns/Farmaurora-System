@@ -851,6 +851,48 @@ test.describe("/processos abaixo de lg — formulário Novo/Editar processo", ()
           }
         });
 
+        test("bloco Documentos: só ao criar; botão tracejado de 48px, alvos de 44px, sem rolagem horizontal, alcançável acima do rodapé fixo", async ({ page }) => {
+          const bloco = page.locator("#processo-anexos");
+          if (modo === "editar") {
+            await expect(bloco).toHaveCount(0);
+            return;
+          }
+          await page.locator("#processo-form").evaluate((f) => { f.scrollTop = f.scrollHeight; });
+          await expect(bloco).toBeVisible();
+          await expect(page.locator("#processo-form fieldset")).toHaveCount(5); // o bloco não é um fieldset
+          // Celular: o botão "Toque para escolher arquivos" (48px de altura), tracejado, em largura total do bloco.
+          const zona = page.locator("#processo-anexos-escolher");
+          await expect(zona).toContainText("Toque para escolher arquivos");
+          const caixaZona = (await zona.boundingBox())!;
+          expect(caixaZona.height).toBeGreaterThanOrEqual(47.5);
+          expect(caixaZona.height).toBeLessThanOrEqual(48.5);
+          expect(await zona.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+          // Sem rolagem horizontal (formulário e página) e o bloco inteiro cabe na largura útil do corpo.
+          expect(await page.locator("#processo-form").evaluate((f) => f.scrollWidth > f.clientWidth + 1)).toBe(false);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1)).toBe(false);
+          const corpo = (await page.locator("#processo-form").boundingBox())!;
+          const caixaBloco = (await bloco.boundingBox())!;
+          expect(caixaBloco.x).toBeGreaterThanOrEqual(corpo.x - 0.5);
+          expect(caixaBloco.x + caixaBloco.width).toBeLessThanOrEqual(corpo.x + corpo.width + 0.5);
+          // Com arquivos: remover da lista e fechar o aviso são alvos de 44px.
+          await page.locator("#processo-anexos-input").setInputFiles([
+            { name: "Laudo.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(2048, 1) },
+            { name: "setup.exe", mimeType: "application/octet-stream", buffer: Buffer.alloc(1024) },
+          ]);
+          for (const alvo of [page.locator("#processo-anexos-lista button").first(), page.locator("#processo-anexos-fechar-aviso")]) {
+            await alvo.scrollIntoViewIfNeeded();
+            const c = (await alvo.boundingBox())!;
+            expect(c.width).toBeGreaterThanOrEqual(43.5);
+            expect(c.height).toBeGreaterThanOrEqual(43.5);
+          }
+          expect(await page.locator("#processo-form").evaluate((f) => f.scrollWidth > f.clientWidth + 1)).toBe(false);
+          // A zona continua acima do rodapé fixo (com o Cancelar) quando o corpo está rolado até o fim.
+          await page.locator("#processo-form").evaluate((f) => { f.scrollTop = f.scrollHeight; });
+          const rodape = (await page.locator("#btn-cancel-processo").boundingBox())!;
+          const zonaFim = (await zona.boundingBox())!;
+          expect(zonaFim.y + zonaFim.height).toBeLessThanOrEqual(rodape.y + 0.5);
+        });
+
         test("Salvar: resposta atrasada + duplo clique/Enter = 1 requisição; botão desabilitado com a mesma largura; erro reabilita", async ({ page }) => {
           await verificarEnvioRepetido(page, modo);
         });

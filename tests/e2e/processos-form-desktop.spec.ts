@@ -242,7 +242,9 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
           expect(await estilo(rodape, ["display"])).toEqual({ display: "contents" });
           await form.evaluate((f) => { f.scrollTop = f.scrollHeight; });
           const fm = (await form.boundingBox())!;
-          const ultimoBloco = (await page.locator("#btn-add-pendencia").locator("xpath=ancestor::fieldset").boundingBox())!;
+          // O último bloco: ao CRIAR é o "Documentos" (um <div>, logo depois de Pendências); ao EDITAR, o fieldset Pendências.
+          const ultimo = modo === "novo" ? page.locator("#processo-anexos") : page.locator("#btn-add-pendencia").locator("xpath=ancestor::fieldset");
+          const ultimoBloco = (await ultimo.boundingBox())!;
           expect(Math.abs(ultimoBloco.y + ultimoBloco.height + 20 - (fm.y + fm.height)), "o último bloco fecha o corpo, só com o padding de 20px").toBeLessThanOrEqual(1);
           // Sem overflow horizontal.
           expect(await form.evaluate((f) => f.scrollWidth > f.clientWidth + 1)).toBe(false);
@@ -544,6 +546,80 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
             });
           });
           await verificarEnvioRepetido(page, modo);
+        });
+
+        test("bloco Documentos: só ao criar, um <div> logo depois de Pendências, sem fieldset novo, na largura dos outros blocos", async ({ page }) => {
+          const bloco = page.locator("#processo-anexos");
+          if (modo === "editar") {
+            await expect(bloco).toHaveCount(0);
+            await expect(page.locator("#processo-anexos-input")).toHaveCount(0);
+            return;
+          }
+          await expect(bloco).toBeVisible();
+          expect(await bloco.evaluate((el) => ({ tag: el.tagName, dentroDeFieldset: el.closest("fieldset") !== null, irmaoAnterior: el.previousElementSibling?.tagName }))).toEqual({
+            tag: "DIV",
+            dentroDeFieldset: false,
+            irmaoAnterior: "FIELDSET",
+          });
+          await expect(page.locator("#processo-anexos").locator("xpath=preceding-sibling::fieldset[1]").locator("legend")).toHaveText("Pendências");
+          // Continuam os 5 fieldsets de sempre (o bloco não é um fieldset) e nenhuma classe order-* no bloco.
+          await expect(page.locator("#processo-form fieldset")).toHaveCount(5);
+          expect(await bloco.evaluate((el) => [el, ...el.querySelectorAll("*")].some((e) => /(^|\s)order-/.test(e.getAttribute("class") ?? "")))).toBe(false);
+          // Mesma largura útil do fieldset Pendências (e sem rolagem horizontal).
+          const pend = (await page.locator("#btn-add-pendencia").locator("xpath=ancestor::fieldset").boundingBox())!;
+          const blocoCaixa = (await bloco.boundingBox())!;
+          expect(Math.abs(blocoCaixa.width - pend.width)).toBeLessThanOrEqual(1);
+          expect(await page.locator("#processo-form").evaluate((f) => f.scrollWidth > f.clientWidth + 1)).toBe(false);
+          // No desktop: zona tracejada com o texto de arrastar (o texto do celular fica escondido).
+          const zona = page.locator("#processo-anexos-escolher");
+          await expect(zona).toContainText("Arraste arquivos aqui ou escolha");
+          expect(await zona.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+          await expect(page.locator("#processo-anexos-ajuda")).toHaveText("Até 10 arquivos por vez, 25 MB cada. Programas (.exe, .msi…) não são aceitos.");
+          await expect(page.locator("#processo-anexos-opcional")).toHaveText("Opcional");
+        });
+
+        test("Documentos: escolher e soltar arquivos monta a lista (recusa na hora) e NÃO escreve nada no servidor", async ({ page }) => {
+          test.skip(modo === "editar", "o bloco só existe ao criar");
+          const escritas: string[] = [];
+          page.on("request", (req) => {
+            if (req.method() !== "GET" && /\/api\//.test(req.url())) escritas.push(`${req.method()} ${new URL(req.url()).pathname}`);
+          });
+          await page.locator("#processo-anexos-input").setInputFiles([
+            { name: "Relatório de Ação.pdf", mimeType: "application/pdf", buffer: Buffer.alloc(2048, 1) },
+            { name: "setup.exe", mimeType: "application/octet-stream", buffer: Buffer.alloc(1024) },
+          ]);
+          await expect(page.locator("#processo-anexos-lista [data-testid='processo-anexo']")).toHaveCount(1);
+          await expect(page.locator("#processo-anexos-lista")).toContainText("Relatório de Ação.pdf");
+          await expect(page.locator("#processo-anexos-lista")).toContainText("2 KB · enviado ao salvar");
+          await expect(page.locator("#processo-anexos-total")).toHaveText("1 arquivo · 2 KB");
+          await expect(page.locator("#processo-anexos-aviso-recusa")).toContainText("setup.exe — programas não são aceitos.");
+          // Arrastando por cima do bloco: "Solte para anexar".
+          await page.evaluate(() => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(["x"], "a.pdf", { type: "application/pdf" }));
+            document.querySelector("#processo-anexos")!.dispatchEvent(new DragEvent("dragenter", { dataTransfer: dt, bubbles: true, cancelable: true }));
+          });
+          await expect(page.locator("#processo-anexos-escolher")).toContainText("Solte para anexar");
+          // Remover da lista.
+          await page.locator("#processo-anexos-lista button").first().click();
+          await expect(page.locator("#processo-anexos-lista")).toHaveCount(0);
+          expect(escritas, "escolher arquivos não escreve nada").toEqual([]);
+        });
+
+        test("Documentos: soltar um arquivo no fundo escuro do modal não abre o arquivo no navegador", async ({ page }) => {
+          test.skip(modo === "editar", "o bloco só existe ao criar");
+          const urlAntes = page.url();
+          const prevenido = await page.evaluate(() => {
+            const dt = new DataTransfer();
+            dt.items.add(new File(["x"], "a.pdf", { type: "application/pdf" }));
+            const e = new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true });
+            document.querySelector("#processo-form-modal-overlay")!.dispatchEvent(e);
+            return e.defaultPrevented;
+          });
+          expect(prevenido).toBe(true);
+          expect(page.url()).toBe(urlAntes);
+          await expect(page.locator("#processo-form")).toBeVisible();
+          await expect(page.locator("#processo-anexos-lista")).toHaveCount(0);
         });
 
         test("lista do AppSelect: absoluta logo abaixo do campo, w-max, até 224px, como antes", async ({ page }) => {
