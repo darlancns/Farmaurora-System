@@ -1,11 +1,11 @@
 import { reactive, ref } from "vue";
-import { STATUS_PROCESSO_LABELS } from "#shared/constants/processos";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { rotuloStatus } from "#shared/utils/compraNacional";
 import { hojeBrasilia, parseDataISO } from "#shared/utils/dataBrasilia";
 import { ApiError } from "../utils/apiFetch";
 import { getErrorMessage } from "../utils/errorMessages";
 import { createFilaPorChave } from "../utils/filaPorChave";
-import { alvoDeMovimentoValido, colunaDoProcesso, textoConfirmacaoMover } from "../utils/processoKanban";
+import { alvoDeMovimentoValido, statusAtualParaMover, textoConfirmacaoMover } from "../utils/processoKanban";
 
 export const MENSAGEM_MOVER_CONFLITO = "Este processo foi alterado por outra pessoa. Confira e tente de novo.";
 
@@ -51,8 +51,9 @@ export function useMoverProcesso(deps: DependenciasMover) {
   function pedir(processo: Processo, para: StatusProcesso): void {
     if (!deps.podeEditar() || movendo.has(processo.id)) return;
     if (!alvoDeMovimentoValido(processo, para)) return;
-    const de = colunaDoProcesso(processo);
-    const mensagem = textoConfirmacaoMover(processo.paciente, de, para);
+    // Compra Nacional: o status efetivo e os rótulos dela ("de Em andamento para Entregue").
+    const de = statusAtualParaMover(processo);
+    const mensagem = textoConfirmacaoMover(processo.paciente, de, para, processo.compra);
     if (para === "entregue") {
       const gravada = processo.datas?.dataEntrega?.trim() ?? "";
       const dataInicial = parseDataISO(gravada) ? gravada : hojeBrasilia();
@@ -80,7 +81,7 @@ export function useMoverProcesso(deps: DependenciasMover) {
     const { processo, para } = atual;
     const dataDaEntrega = atual.tipo === "entrega" ? dataEntrega!.trim() : undefined;
     const id = processo.id;
-    const rotulo = STATUS_PROCESSO_LABELS[para];
+    const rotulo = rotuloStatus(para, processo.compra);
     movendo.add(id);
     anuncio.value = `Movendo ${processo.paciente} para ${rotulo}…`;
 

@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
 import { useEscapeToClose } from "../../composables/useEscapeToClose";
-import { metaDoStatus } from "../../utils/processoStatus";
+import { metaDoStatusDoProcesso } from "../../utils/processoStatus";
 import ProcessoMoverMenu from "./ProcessoMoverMenu.vue";
 import { useLockBodyScroll } from "../../composables/useLockBodyScroll";
 import { BOTAO_ICONE_CLASS } from "../../utils/botaoIcone";
@@ -57,7 +57,8 @@ const emit = defineEmits<{
   mover: [processo: Processo, para: StatusProcesso];
 }>();
 
-const statusMeta = computed(() => metaDoStatus(props.processo.status));
+// Rótulo e cor do status (compra Nacional: o status efetivo, "Em andamento" ou "Entregue"). Ver metaDoStatusDoProcesso.
+const statusMeta = computed(() => metaDoStatusDoProcesso(props.processo));
 
 const painelRef = ref<HTMLElement | null>(null);
 const showDeleteConfirm = ref(false);
@@ -78,7 +79,8 @@ const linhaDeCima = computed(() =>
 );
 // Cada item: a linha "Qtd. — nome" e, abaixo, "Laboratório · Brand" só quando houver um dos dois.
 const medicamentos = computed(() => itensMedicamentos(props.processo.medicamentos));
-// Seções (ver utils/processoPainelSecoes.ts): cada campo vazio some, cada seção vazia some (e o título junto).
+// Seções (ver utils/processoPainelSecoes.ts): cada campo vazio some, cada seção vazia some (e o título junto). Na compra Nacional o
+// Envio e desembaraço não existe e as Datas são as 3 dela (os valores de Importação guardados não aparecem).
 const pessoas = computed(() => celulasPessoas(props.processo));
 const envio = computed(() => secaoEnvio(props.processo));
 const entrega = computed(() => secaoEntrega(props.processo));

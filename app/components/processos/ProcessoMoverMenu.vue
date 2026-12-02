@@ -5,7 +5,8 @@ import { ICONES_PROCESSO } from "../../utils/processoIcones";
 import { opcoesMoverPara } from "../../utils/processoKanban";
 import ActionsMenu, { type ActionsMenuItem } from "../ActionsMenu.vue";
 
-// Menu "Mover para…" do CABEÇALHO DO PAINEL do Kanban: lista as OUTRAS 4 colunas. É o único caminho de mudar de
+// Menu "Mover para…" do CABEÇALHO DO PAINEL do Kanban: lista as OUTRAS 4 colunas (na compra Nacional, o outro dos 2 status dela:
+// Em andamento ou Entregue — ver opcoesMoverPara). É o único caminho de mudar de
 // coluna em toque e por teclado (o card não tem mais botão próprio: abrir o card → Tab até aqui). Reaproveita o
 // ActionsMenu (role=menu, setas ↑/↓, Esc fecha e devolve o foco ao botão); a lista abre em z-890, acima do painel
 // (z-880), em `body` com position fixed (posicionada pela borda direita do botão: não depende da largura dele).

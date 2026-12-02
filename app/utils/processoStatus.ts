@@ -1,5 +1,6 @@
 import { normalizarStatusProcesso, STATUS_PROCESSO_LABELS, STATUS_PROCESSO_ORDER } from "#shared/constants/processos";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { rotuloStatus, statusEfetivo } from "#shared/utils/compraNacional";
 
 export interface StatusProcessoMeta {
   label: string;
@@ -28,6 +29,18 @@ export const STATUS_PROCESSO_META: Record<StatusProcesso, StatusProcessoMeta> = 
  */
 export function metaDoStatus(status: unknown): StatusProcessoMeta {
   return STATUS_PROCESSO_META[normalizarStatusProcesso(status)];
+}
+
+/**
+ * Rótulo e cor do status do PROCESSO, do jeito único das telas: na Importação, os de sempre (metaDoStatus); na compra Nacional,
+ * o status efetivo ("Em andamento" ou "Entregue", rotuloStatus) com a cor do badge desse status. A barra lateral e a aba Nacional
+ * usam esta função.
+ */
+export function metaDoStatusDoProcesso(processo: Pick<Processo, "status" | "compra">): StatusProcessoMeta {
+  return {
+    label: rotuloStatus(processo.status, processo.compra),
+    badgeClass: metaDoStatus(statusEfetivo(processo.status, processo.compra)).badgeClass,
+  };
 }
 
 export function isStatusEntregue(status: StatusProcesso): boolean {

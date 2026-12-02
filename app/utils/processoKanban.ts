@@ -1,5 +1,6 @@
 import { normalizarStatusProcesso, STATUS_PROCESSO_LABELS, STATUS_PROCESSO_ORDER } from "#shared/constants/processos";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { ehNacional, rotuloStatus, STATUS_NACIONAL, statusEfetivo, type StatusNacional } from "#shared/utils/compraNacional";
 
 // Regras puras do Kanban do Follow-Up (sem Vue): as 5 colunas, em que coluna cada processo cai e a ordem dentro
 // da coluna (pelo MOMENTO em que o card entrou nela; a Pasta só desempata). Testadas em tests/unit/processoKanban.spec.ts.
@@ -116,21 +117,49 @@ export function compararPorEntradaNaColuna(
 }
 
 // ── Mover de coluna (arrastar e menu "Mover para…") ──────────────────────────────────────────────────────────
+// A compra Nacional só tem 2 status (STATUS_NACIONAL: Em andamento e Entregue) e o atual é o EFETIVO (statusEfetivo); a
+// Importação tem as 5 colunas de sempre.
 
-/** O destino é um dos 5 status e DIFERENTE da coluna atual? (soltar na mesma coluna não faz nada) */
-export function alvoDeMovimentoValido(processo: Pick<Processo, "status">, destino: unknown): destino is StatusProcesso {
-  return COLUNAS_KANBAN.some((c) => c.status === destino) && destino !== colunaDoProcesso(processo);
+const ID_DO_STATUS_NACIONAL: Record<StatusNacional, string> = {
+  elaboracao_fornecedores: "em-andamento",
+  entregue: "entregue",
+};
+
+const DESTINOS_NACIONAL: readonly ColunaKanban[] = STATUS_NACIONAL.map((s) => ({
+  id: ID_DO_STATUS_NACIONAL[s.valor],
+  status: s.valor,
+  rotulo: s.rotulo,
+}));
+
+/** Os destinos possíveis: as 5 colunas na Importação; os 2 status do Nacional. */
+function destinosDe(processo: Pick<Processo, "compra">): readonly ColunaKanban[] {
+  return ehNacional(processo) ? DESTINOS_NACIONAL : COLUNAS_KANBAN;
 }
 
-/** As OUTRAS 4 colunas, na ordem do fluxo: as opções do menu "Mover para…". */
-export function opcoesMoverPara(processo: Pick<Processo, "status">): ColunaKanban[] {
-  const atual = colunaDoProcesso(processo);
-  return COLUNAS_KANBAN.filter((c) => c.status !== atual);
+/** O status atual para mover: a coluna do processo; no Nacional, o status efetivo (Em andamento ou Entregue). */
+export function statusAtualParaMover(processo: Pick<Processo, "status" | "compra">): StatusProcesso {
+  return statusEfetivo(colunaDoProcesso(processo), processo.compra);
 }
 
-/** Texto da confirmação (o mesmo para arrastar e para o menu). */
-export function textoConfirmacaoMover(paciente: string, de: StatusProcesso, para: StatusProcesso): string {
-  return `Mover «${paciente}» de ${STATUS_PROCESSO_LABELS[de]} para ${STATUS_PROCESSO_LABELS[para]}? A mudança fica registrada nas atualizações e o consultor é avisado.`;
+/** O destino é um dos status do processo (5; 2 no Nacional) e DIFERENTE do atual? (soltar na mesma coluna não faz nada) */
+export function alvoDeMovimentoValido(processo: Pick<Processo, "status" | "compra">, destino: unknown): destino is StatusProcesso {
+  return destinosDe(processo).some((c) => c.status === destino) && destino !== statusAtualParaMover(processo);
+}
+
+/** Os OUTROS status, na ordem do fluxo: as opções do menu "Mover para…" (4 na Importação; 1 no Nacional). */
+export function opcoesMoverPara(processo: Pick<Processo, "status" | "compra">): ColunaKanban[] {
+  const atual = statusAtualParaMover(processo);
+  return destinosDe(processo).filter((c) => c.status !== atual);
+}
+
+/** Texto da confirmação (o mesmo para arrastar e para o menu), com os rótulos da compra (rotuloStatus; sem `compra`, Importação). */
+export function textoConfirmacaoMover(
+  paciente: string,
+  de: StatusProcesso,
+  para: StatusProcesso,
+  compra?: Processo["compra"] | null,
+): string {
+  return `Mover «${paciente}» de ${rotuloStatus(de, compra)} para ${rotuloStatus(para, compra)}? A mudança fica registrada nas atualizações e o consultor é avisado.`;
 }
 
 export type ProcessosPorColuna = Record<StatusProcesso, Processo[]>;

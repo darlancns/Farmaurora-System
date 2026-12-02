@@ -1,9 +1,9 @@
 import type { Processo } from "#shared/types/processo";
-import { rotuloStatus, statusEfetivo } from "#shared/utils/compraNacional";
+import { statusEfetivo } from "#shared/utils/compraNacional";
 import { formatarDataBR, parseDataISO } from "#shared/utils/dataBrasilia";
 import { nomeFornecedorCurto } from "./nomeFornecedorCurto";
 import { ordenarPorPrevisaoEntrega } from "./ordenarPorPrevisao";
-import { metaDoStatus } from "./processoStatus";
+import { metaDoStatusDoProcesso } from "./processoStatus";
 
 // Regras puras da aba "Nacional" da Lista do Follow-Up (ProcessoNacionalList.vue): a ordem das linhas e o que cada coluna mostra.
 // Testadas em tests/unit/processoNacionalLista.spec.ts.
@@ -83,8 +83,6 @@ export function colunasNacional(
 
 /** Etiqueta de status da aba Nacional: "Em andamento" ou "Entregue" (rotuloStatus), com a cor dos badges de sempre. */
 export function etiquetaStatusNacional(processo: Pick<Processo, "status" | "compra">): { rotulo: string; classe: string } {
-  return {
-    rotulo: rotuloStatus(processo.status, processo.compra),
-    classe: metaDoStatus(statusEfetivo(processo.status, processo.compra)).badgeClass,
-  };
+  const meta = metaDoStatusDoProcesso(processo);
+  return { rotulo: meta.label, classe: meta.badgeClass };
 }
