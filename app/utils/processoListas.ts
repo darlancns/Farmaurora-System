@@ -1,5 +1,6 @@
 import type { Processo, StatusProcesso } from "#shared/types/processo";
 import { cotacaoAsd } from "#shared/utils/cotacaoAsd";
+import { ehNacional } from "#shared/utils/compraNacional";
 
 // Regras de lista de /processos extraídas de app/pages/processos.vue (puras,
 // testáveis em tests/unit/statusProcesso.spec.ts).
@@ -15,6 +16,20 @@ export function separarAbas(processos: Processo[]): { andamento: Processo[]; ent
     andamento: processos.filter((p) => p.status !== "entregue"),
     entregues: processos.filter((p) => p.status === "entregue"),
   };
+}
+
+/**
+ * Abas com a compra Nacional: "Nacional" = TODOS os processos Nacional (em andamento e entregues); "Em andamento" e
+ * "Entregues" = só os de Importação, separados como em separarAbas. Nenhum processo aparece em duas abas.
+ */
+export function separarListasComNacional(processos: Processo[]): {
+  andamento: Processo[];
+  entregues: Processo[];
+  nacional: Processo[];
+} {
+  const nacional = processos.filter((p) => ehNacional(p));
+  const importacao = processos.filter((p) => !ehNacional(p));
+  return { ...separarAbas(importacao), nacional };
 }
 
 /** Filtro "Cotações" da toolbar: "" = todos; "asd" = só os processos sem a cotação da transportadora (shared/utils/cotacaoAsd). */
