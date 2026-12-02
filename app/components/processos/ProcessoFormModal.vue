@@ -78,7 +78,6 @@ const {
   transportadoraOptions,
   showDespachanteTransportadora,
   compraNacional,
-  onCompraChange,
   statusMostrado,
   statusOptions,
   temImportacaoGuardada,
@@ -350,10 +349,10 @@ function aoCancelarEntrega(): void {
             </div>
             <!-- Compra (Importação | Nacional). Escolher Nacional não limpa nem trava nada: esconde (v-if) o bloco "Envio e
                  desembaraço" e 9 das 12 datas, cujos valores ficam no formulário e voltam na Importação, e deixa o Status com as 2
-                 opções do Nacional (ver onCompraChange). Pasta e PO continuam. -->
+                 opções do Nacional (statusMostrado/statusOptions). Pasta e PO continuam. -->
             <div :class="SELECT_CAMPO_CLASS">
               <label for="pf-compra" :class="LABEL_CLASS">Compra</label>
-              <AppSelect id="pf-compra" :model-value="form.compra" :options="TIPO_COMPRA_OPTIONS" @update:model-value="onCompraChange" />
+              <AppSelect id="pf-compra" v-model="form.compra" :options="TIPO_COMPRA_OPTIONS" />
             </div>
             <div>
               <label for="pf-numero-processo" :class="LABEL_CLASS">Nº do processo</label>

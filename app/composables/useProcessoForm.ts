@@ -189,8 +189,6 @@ export interface UseProcessoFormReturn {
   showDespachanteTransportadora: ComputedRef<boolean>;
   // Compra = Nacional no formulário: some o bloco "Envio e desembaraço", as Datas ficam com 3 campos e o status com 2 opções.
   compraNacional: ComputedRef<boolean>;
-  // O USUÁRIO trocou a Compra: ajusta o status (ver onCompraChange).
-  onCompraChange: (compra: TipoCompraProcesso) => void;
   // Status como o select o mostra (statusEfetivo) e as opções dele (5 na Importação, 2 no Nacional).
   statusMostrado: ComputedRef<StatusProcesso>;
   statusOptions: ComputedRef<AppSelectOption<StatusProcesso>[]>;
@@ -364,36 +362,16 @@ export function useProcessoForm(
     delete padroesAplicados.dir;
   }
 
-  // ── Status e Compra ─────────────────────────────────────────────────────────────────────────────────
-  // No Nacional o select mostra o status EFETIVO (statusEfetivo: um "Em trânsito" guardado aparece como "Em andamento") e só as
-  // 2 opções de STATUS_NACIONAL; na Importação, o status como está e as 5 opções de sempre.
+  // ── Status do Nacional ──────────────────────────────────────────────────────────────────────────────
+  // `form.status` guarda o status como veio (ou como a pessoa o escolheu); a Compra não o reescreve. O que o Nacional enxerga é
+  // o valor EFETIVO (statusEfetivo): no select, Em trânsito, Desembaraço, Liberado e os legados aparecem como "Em andamento", só
+  // com as 2 opções de STATUS_NACIONAL; na criação vai o efetivo; no patch o status só vai se o efetivo mudou (ver
+  // montarPatchDiferencial). Por isso trocar a Compra para Nacional mostra "Em andamento" sem gravar nada, e voltar para
+  // Importação mostra de novo o status do banco. Na Importação: o status como está e as 5 opções de sempre.
   const statusMostrado = computed<StatusProcesso>(() => statusEfetivo(form.status, form.compra));
   const statusOptions = computed<AppSelectOption<StatusProcesso>[]>(() =>
     compraNacional.value ? STATUS_NACIONAL.map((s) => ({ value: s.valor, label: s.rotulo })) : STATUS_OPTIONS,
   );
-
-  // Conversão que ESTE formulário fez ao trocar a Compra para Nacional (o status de antes e o valor posto), para devolver o de
-  // antes se a Compra voltar a Importação sem a pessoa ter escolhido outro status no meio tempo.
-  let statusConvertido: { antes: StatusProcesso; valor: StatusProcesso } | null = null;
-
-  // O USUÁRIO trocou a Compra. Para Nacional: um status que o Nacional não tem (Em trânsito, Desembaraço, Liberado, legados)
-  // passa a "Em andamento" (elaboracao_fornecedores). De volta para Importação: o status volta ao que era antes da troca (o do
-  // banco, se a pessoa não o mudou). Os demais campos não mudam: os escondidos continuam no formulário.
-  function onCompraChange(compra: TipoCompraProcesso): void {
-    const eraNacional = compraNacional.value;
-    form.compra = compra;
-    const nacional = compraNacional.value;
-    if (nacional && !eraNacional) {
-      const efetivo = statusEfetivo(form.status, compra);
-      if (efetivo !== form.status) {
-        statusConvertido = { antes: form.status, valor: efetivo };
-        form.status = efetivo;
-      }
-    } else if (!nacional && eraNacional) {
-      if (statusConvertido && form.status === statusConvertido.valor) form.status = statusConvertido.antes;
-      statusConvertido = null;
-    }
-  }
 
   // Nacional com algum valor só da Importação preenchido (escondido): o aviso "ficam guardados" aparece nas Datas.
   const temImportacaoGuardada = computed(
@@ -429,7 +407,6 @@ export function useProcessoForm(
     fornecedor.load(undefined);
     inicial = null;
     versaoAbertura = undefined;
-    statusConvertido = null;
     delete padroesAplicados.pagamento;
     delete padroesAplicados.dir;
   }
@@ -482,7 +459,6 @@ export function useProcessoForm(
 
     inicial = estadoAtual();
     versaoAbertura = processo.updatedAt;
-    statusConvertido = null;
     delete padroesAplicados.pagamento;
     delete padroesAplicados.dir;
   }
@@ -633,7 +609,6 @@ export function useProcessoForm(
     transportadoraOptions,
     showDespachanteTransportadora,
     compraNacional,
-    onCompraChange,
     statusMostrado,
     statusOptions,
     temImportacaoGuardada,

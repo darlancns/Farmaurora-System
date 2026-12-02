@@ -431,7 +431,7 @@ describe("status no Nacional", () => {
     expect(texto($("#pf-status"))).toBe("Desembaraço");
   });
 
-  it("um status escolhido no Nacional (Entregue) fica ao voltar para Importação: só o valor CONVERTIDO é desfeito", async () => {
+  it("um status ESCOLHIDO no Nacional (Entregue) continua ao voltar para Importação (só o que o Nacional apenas mostrava volta)", async () => {
     await abrir(processo());
     await compra("Nacional");
     await escolher("pf-status", "Entregue");
