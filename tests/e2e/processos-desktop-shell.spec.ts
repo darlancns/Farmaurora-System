@@ -200,7 +200,7 @@ test.describe("/processos em lg+ — desktop inalterado", () => {
       });
 
       test("sem overflow horizontal e sem sheet/ícone ao alternar abas", async ({ page }) => {
-        for (const tabId of ["#tab-andamento", "#tab-entregues"]) {
+        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
           await page.locator(tabId).click();
           await page.waitForTimeout(150);
           expect(

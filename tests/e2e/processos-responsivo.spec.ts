@@ -71,7 +71,7 @@ test.describe("Responsividade de /processos", () => {
       });
 
       test("sem overflow horizontal em nenhuma aba", async ({ page }) => {
-        for (const tabId of ["#tab-andamento", "#tab-entregues"]) {
+        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
           await page.locator(tabId).click();
           await page.waitForTimeout(200);
           expect(await hasHorizontalOverflow(page), `overflow em ${tabId}`).toBe(false);
