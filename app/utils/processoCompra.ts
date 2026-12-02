@@ -1,4 +1,5 @@
 import type { Processo } from "#shared/types/processo";
+import { ehNacional } from "#shared/utils/compraNacional";
 import { pastaLimpa } from "#shared/utils/rotuloPasta";
 
 // "Compra nacional" na tela: a ÚNICA regra e o ÚNICO rótulo, usados pelo card do Kanban, pelo painel, pelo detalhe, pelas linhas
@@ -7,9 +8,12 @@ import { pastaLimpa } from "#shared/utils/rotuloPasta";
 
 export const ROTULO_COMPRA_NACIONAL = "Compra nacional";
 
-/** É compra nacional? Compare sempre com "nacional" (nunca `!== "importacao"`): sem o campo também é importação. */
+/**
+ * É compra nacional? A regra é UMA só, a de shared/utils/compraNacional.ts (ehNacional): só `compra === "nacional"`; sem o
+ * campo, null ou valor desconhecido é importação.
+ */
 export function ehCompraNacional(processo: Pick<Processo, "compra">): boolean {
-  return processo.compra === "nacional";
+  return ehNacional(processo);
 }
 
 /** "Compra nacional" ou "" (Importação). */
