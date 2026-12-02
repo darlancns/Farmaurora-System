@@ -124,7 +124,8 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     dirProtocolo: dirBruto,
     ...resto
   } = body as typeof body & { ordem?: unknown; statusDesde?: unknown };
-  // Os dois controles: o do corpo (null = vazio) e, ao criar já Entregue, o padrão no que está vazio — antes do INSERT.
+  // Os dois controles: o do corpo (null = vazio) e, ao criar já Entregue, o padrão no que está vazio — antes do INSERT. O envio é o
+  // efetivo (`body.compra` vai junto): a compra Nacional nunca ganha o DIR padrão.
   const padroes = body.status === "entregue" ? padroesAoEntregar({ ...body, pagamentoTransportadora: pagamentoBruto ?? undefined, dirProtocolo: dirBruto ?? undefined }) : {};
   const pagamentoTransportadora = pagamentoBruto ?? padroes.pagamentoTransportadora;
   const dirProtocolo = dirBruto ?? padroes.dirProtocolo;

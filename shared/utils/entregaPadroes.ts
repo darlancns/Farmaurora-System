@@ -6,7 +6,8 @@ import {
   precisaDespachanteTransportadora,
 } from "../constants/processos";
 import type { TransportadoraPagamento } from "../types/Pagamento";
-import type { DirProtocoloProcesso, PagamentoTransportadoraProcesso, Processo } from "../types/processo";
+import type { DirProtocoloProcesso, PagamentoTransportadoraProcesso, Processo, TipoCompraProcesso } from "../types/processo";
+import { envioEfetivo } from "./compraNacional";
 
 // Regras puras (sem Vue, sem rede) dos controles do status Entregue: Pagamento da transportadora (AJC/Doctor) e DIR e
 // Protocolo (Courier). Usadas pelo servidor (padrões ao entregar, validação) e, nas próximas etapas, pelo formulário, card
@@ -79,19 +80,25 @@ export interface ControlesAplicaveis {
   dir: ControleDir | null;
 }
 
+/** O que as regras dos controles leem do processo. `compra` é opcional: sem ela (ou Importação), o envio é o gravado. */
+export type ProcessoDosControles = Pick<Processo, "modalEnvio" | "transportadoraNacional"> & {
+  compra?: TipoCompraProcesso | null;
+};
+
 /**
  * Quais controles se aplicam a um processo (só olham o envio e a transportadora; o status é problema de quem chama).
+ * O envio é o EFETIVO (envioEfetivo): a compra Nacional é "sem Envio", mesmo que o banco guarde um Envio de quando era
+ * Importação — então nunca tem DIR, e o pagamento vale pelo nome da transportadora, como na Importação sem Envio.
  * Pagamento: o envio MOSTRA a transportadora (precisaDespachanteTransportadora: Courier Simples a esconde, mesmo com o nome
  * gravado) E o nome é AJC ou Doctor. DIR: o envio é Courier Simples ou Formal. Um processo pode ter os dois (Courier Formal com AJC).
  */
-export function controlesAplicaveis(
-  processo: Pick<Processo, "modalEnvio" | "transportadoraNacional">,
-): ControlesAplicaveis {
+export function controlesAplicaveis(processo: ProcessoDosControles): ControlesAplicaveis {
+  const envio = envioEfetivo(processo);
   return {
-    pagamentoTransportadora: precisaDespachanteTransportadora(processo.modalEnvio)
+    pagamentoTransportadora: precisaDespachanteTransportadora(envio)
       ? transportadoraDoPagamento(processo.transportadoraNacional?.nome)
       : null,
-    dir: controleDirDoModal(processo.modalEnvio),
+    dir: controleDirDoModal(envio),
   };
 }
 
@@ -103,10 +110,11 @@ export interface PadroesAoEntregar {
 /**
  * O que o servidor preenche quando o processo vira Entregue: SÓ o que se aplica e está VAZIO (valor já gravado, mesmo de antes,
  * nunca é trocado). Pagamento = "pendente" (AJC/Doctor com transportadora visível); DIR = "pegar_dir_protocolo" no Courier
- * Simples e "pegar_dir" no Courier Formal. Devolve só as chaves a gravar ({} quando nada a fazer).
+ * Simples e "pegar_dir" no Courier Formal (nunca na compra Nacional: envio efetivo). Devolve só as chaves a gravar ({} quando
+ * nada a fazer).
  */
 export function padroesAoEntregar(
-  processo: Pick<Processo, "modalEnvio" | "transportadoraNacional" | "pagamentoTransportadora" | "dirProtocolo">,
+  processo: ProcessoDosControles & Pick<Processo, "pagamentoTransportadora" | "dirProtocolo">,
 ): PadroesAoEntregar {
   const aplicaveis = controlesAplicaveis(processo);
   const padroes: PadroesAoEntregar = {};

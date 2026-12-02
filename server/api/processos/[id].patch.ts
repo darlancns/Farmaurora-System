@@ -154,6 +154,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
       modalEnvio: atual.modalEnvio,
       transportadoraNome: atual.transportadoraNacional?.nome,
       dirProtocolo: atual.dirProtocolo,
+      compra: atual.compra,
     });
     if (erroCombinacao) {
       throw createError({ statusCode: 400, statusMessage: erroCombinacao });

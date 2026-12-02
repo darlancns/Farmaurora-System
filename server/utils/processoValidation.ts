@@ -28,12 +28,14 @@ import type {
   NewProcessoDTO,
   ProcessoPatchDTO,
   StatusProcesso,
+  TipoCompraProcesso,
 } from "../../shared/types/processo";
 import { NUMERO_PO_ERRO, normalizarNumeroPo, numeroPoValido } from "../../shared/utils/numeroPo";
 import { NUMERO_REMESSA_ERRO, normalizarNumeroRemessa, numeroRemessaValido } from "../../shared/utils/numeroRemessa";
 import { normalizarLaboratorio, tamanhoLaboratorio } from "../../shared/utils/laboratorio";
 import { ehDataFutura, parseDataISO } from "../../shared/utils/dataBrasilia";
 import { controleDirDoModal, dirValidoParaModal, transportadoraDoPagamento } from "../../shared/utils/entregaPadroes";
+import { envioEfetivo } from "../../shared/utils/compraNacional";
 import { isIdNovoProcessoValido, MENSAGEM_ID_PROCESSO_INVALIDO } from "../../shared/utils/idNovoProcesso";
 
 function isNonEmptyString(value: unknown): value is string {
@@ -190,6 +192,16 @@ export function erroTipoCompra(body: unknown): string | null {
   return valor === undefined || isTipoCompra(valor) ? null : TIPO_COMPRA_ERRO;
 }
 
+// A Compra que o processo terá depois do pedido: a do corpo (quando é um valor válido), senão a gravada (`gravada`: undefined no
+// POST, onde a ausência vale "importacao").
+export function compraResultante(
+  body: unknown,
+  gravada: TipoCompraProcesso | null | undefined,
+): TipoCompraProcesso | null | undefined {
+  const valor = body && typeof body === "object" ? (body as Record<string, unknown>).compra : undefined;
+  return isTipoCompra(valor) ? valor : gravada;
+}
+
 // ── Datas ISO (MS Anexado em, Prazo da ANVISA) ─────────────────────────────────────────────────────
 // Colunas `date`: só aceitam "AAAA-MM-DD" que exista (parseDataISO). Vazio/null/ausente = sem data (NULL). Qualquer
 // outra coisa vira 400 com mensagem clara aqui — nunca chega ao Postgres (que devolveria 500).
@@ -277,6 +289,8 @@ export interface EntregaArmazenada {
   modalEnvio?: string | null;
   transportadoraNome?: string | null;
   dirProtocolo?: string | null;
+  // A Compra gravada: com ela (ou a do corpo) Nacional, o envio efetivo é "sem Envio" (envioEfetivo).
+  compra?: TipoCompraProcesso | null;
 }
 
 // Combinação inválida entre os controles e o envio/transportadora EFETIVOS, ou null. `armazenado` = a linha gravada (null no POST).
@@ -284,12 +298,18 @@ export interface EntregaArmazenada {
 //    Trocar a transportadora/envio com um valor já gravado não dá erro (o dado só fica oculto, nada se apaga).
 //  - DIR: o valor efetivo precisa valer para o envio EFETIVO (Courier Formal rejeita pegar_dir_protocolo e dir_protocolo; Courier
 //    Simples rejeita pegar_dir). Sem Courier, só dá erro se o corpo o define; um valor gravado fica oculto.
+// O envio é o EFETIVO: na compra Nacional (a do corpo, senão a gravada) é "sem Envio", mesmo com um Envio no corpo ou no banco
+// (envioEfetivo). Então o Nacional segue a regra de sempre do processo sem Envio: pagamento pelo nome (AJC/Doctor) e DIR no
+// corpo = 400 (ERRO_DIR_SEM_COURIER); DIR só gravado fica oculto, intocado.
 export function erroCombinacaoEntrega(body: unknown, armazenado: EntregaArmazenada | null): string | null {
   if (!body || typeof body !== "object") return null;
   const b = body as Record<string, unknown>;
   const gravado = armazenado ?? {};
   const modalBruto = "modalEnvio" in b ? b.modalEnvio : gravado.modalEnvio;
-  const modal = typeof modalBruto === "string" ? modalBruto : null;
+  const modal = envioEfetivo({
+    compra: compraResultante(b, gravado.compra),
+    modalEnvio: typeof modalBruto === "string" ? modalBruto : null,
+  }) ?? null;
 
   if (b.pagamentoTransportadora !== undefined && b.pagamentoTransportadora !== null) {
     const nome = nomeTransportadoraEfetivo(b, gravado.transportadoraNome);

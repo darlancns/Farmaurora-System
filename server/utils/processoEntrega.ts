@@ -8,7 +8,8 @@ import { MENSAGEM_VERSAO_AUSENTE, nomeTransportadoraEfetivo } from "./processoVa
  * Entregue (já Entregue = nada a fazer: editar um Entregue antigo, sem data, continua possível). Nesse caso:
  *  1. a Data de entrega é obrigatória, no corpo (`datas.dataEntrega`) ou já gravada; sem ela, 400 com a mensagem padrão de
  *     aba antiga ("Atualize a página (Ctrl+Shift+R)"): o formulário novo sempre a envia;
- *  2. os padrões (pagamento da transportadora e DIR) entram no MESMO patch, só no que está vazio (valor do corpo, senão o gravado).
+ *  2. os padrões (pagamento da transportadora e DIR) entram no MESMO patch, só no que está vazio (valor do corpo, senão o gravado),
+ *     com o envio EFETIVO: a compra Nacional (a do corpo, senão a gravada) é "sem Envio" e nunca ganha o DIR padrão.
  * Não olha o resto do patch: a validação dos valores e das combinações já foi feita pelo endpoint.
  *
  * `lido` é a linha como acabou de ser lida: quem grava a condiciona ao updated_at dessa leitura (atômico). `parcial` = o
@@ -29,6 +30,7 @@ export function aplicarEntregaNoPatch(patch: ProcessoPatchDTO, lido: Processo, p
 
   const nome = nomeTransportadoraEfetivo(corpo, lido.transportadoraNacional?.nome, parcial);
   const padroes = padroesAoEntregar({
+    compra: "compra" in patch ? patch.compra : lido.compra,
     modalEnvio: ("modalEnvio" in patch ? patch.modalEnvio : lido.modalEnvio) ?? undefined,
     transportadoraNacional: nome ? { nome } : undefined,
     pagamentoTransportadora:
