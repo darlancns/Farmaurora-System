@@ -596,3 +596,88 @@ describe("ProcessoFormMedicamentos — prop semRotulo", () => {
     expect(el.querySelector("button[title='Adicionar medicamento']")).not.toBeNull();
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Etapa 4 da compra Nacional: 4 fieldsets (como o Courier Simples de hoje, que esconde a Transportadora; aqui quem sai é o
+// bloco Envio), as 3 datas do Nacional na ordem de datasDoNacional(), a ordem do DOM e nenhum order-*. Os testes acima (5
+// fieldsets, ordem da Importação) continuam valendo para a Importação.
+describe("Formulário de processo — compra Nacional", () => {
+  const ENVIO = ["pf-modal", "pf-cia-aerea", "pf-awb", "pf-despachante"];
+  const DATAS_NACIONAL = ["pf-data-po", "pf-previsao", "pf-data-entrega"];
+  // A ordem da Importação sem o bloco Envio e sem as datas, com as 3 do Nacional antes das Pendências.
+  const ORDEM_NACIONAL = [
+    ...ORDEM_ESPERADA.filter((id) => !ENVIO.includes(id) && !DATAS.includes(id) && id !== "btn-add-pendencia"),
+    ...DATAS_NACIONAL,
+    "btn-add-pendencia",
+  ];
+  const SEM_VALOR_DE_IMPORTACAO = {
+    compra: "nacional",
+    modal_envio: null,
+    numero_awb: null,
+    despachante: null,
+    companhia_aerea: null,
+    data_embarque: null,
+    abertura_thread: null,
+    data_chegada_brasil: null,
+    registro_radar: null,
+    registro_duimp: null,
+    registro_lpco: null,
+    suposta_estimativa: null,
+  };
+
+  it.each([
+    ["Nacional com Air Cargo guardado", { compra: "nacional" }],
+    ["Nacional com Courier Simples guardado", { compra: "nacional", modal_envio: "Courier Simples", despachante: null }],
+    ["Nacional sem valor de Importação", SEM_VALOR_DE_IMPORTACAO],
+  ])("%s: 4 fieldsets, com as legendas na ordem", async (_nome, extra) => {
+    const el = abrir(extra);
+    await nextTick();
+    const legendas = [...el.querySelectorAll("#processo-form fieldset > legend")].map(texto);
+    expect(legendas).toEqual(["Medicamentos e local de entrega", "Transportadora nacional", "Datas", "Pendências"]);
+    expect(el.querySelectorAll("#processo-form fieldset")).toHaveLength(4);
+  });
+
+  it("os campos na ordem do DOM: a da Importação sem o bloco Envio, com as 3 datas do Nacional antes das Pendências", async () => {
+    const el = abrir({ compra: "nacional" });
+    await nextTick();
+    expect(idsNaOrdemDoDom(el, [...ORDEM_ESPERADA, ...DATAS_NACIONAL])).toEqual(ORDEM_NACIONAL);
+    for (let i = 1; i < ORDEM_NACIONAL.length; i++) {
+      const antes = el.querySelector(`#${ORDEM_NACIONAL[i - 1]}`)!;
+      const depois = el.querySelector(`#${ORDEM_NACIONAL[i]}`)!;
+      expect(antes.compareDocumentPosition(depois) & Node.DOCUMENT_POSITION_FOLLOWING, `${ORDEM_NACIONAL[i - 1]} → ${ORDEM_NACIONAL[i]}`).toBeTruthy();
+    }
+  });
+
+  it("as 3 datas, na ordem e com os rótulos do Nacional, são os únicos campos do fieldset Datas", async () => {
+    const el = abrir({ compra: "nacional" });
+    await nextTick();
+    const fieldset = el.querySelector("#pf-data-po")!.closest("fieldset")!;
+    const rotulos = [...fieldset.querySelectorAll("label")];
+    expect(rotulos.map((l) => l.getAttribute("for"))).toEqual(DATAS_NACIONAL);
+    expect(rotulos.map(texto)).toEqual(["Data da compra", "Previsão de entrega", "Data de entrega"]);
+  });
+
+  it("nenhum elemento tem classe order-* nem tabindex positivo no Nacional (com e sem o aviso de valores guardados)", async () => {
+    for (const extra of [{ compra: "nacional" }, SEM_VALOR_DE_IMPORTACAO]) {
+      const el = abrir(extra);
+      await nextTick();
+      for (const n of el.querySelectorAll<HTMLElement>("#processo-form [tabindex]")) {
+        expect(Number(n.getAttribute("tabindex")), n.id).toBeLessThanOrEqual(0);
+      }
+      const ehOrder = (token: string) => /(^|[:!])-?order-/.test(token);
+      const comOrder = [...el.querySelectorAll<HTMLElement>("#processo-form *")]
+        .filter((n) => (n.getAttribute("class") ?? "").split(/\s+/).some(ehOrder))
+        .map((n) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ""}`);
+      expect(comOrder).toEqual([]);
+    }
+  });
+
+  it("os fieldsets continuam filhos DIRETOS do contêiner do corpo (lg:contents), todos com a mesma classe", async () => {
+    const el = abrir({ compra: "nacional" });
+    await nextTick();
+    const corpo = el.querySelector("#processo-form > div")!;
+    const fieldsets = [...el.querySelectorAll("#processo-form fieldset")];
+    for (const f of fieldsets) expect(f.parentElement).toBe(corpo);
+    expect(new Set(fieldsets.map((f) => f.getAttribute("class"))).size).toBe(1);
+  });
+});

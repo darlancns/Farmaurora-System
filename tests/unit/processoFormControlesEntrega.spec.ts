@@ -653,3 +653,97 @@ describe("layout das grades (lg+): Pagamento na linha da Transportadora e DIR na
     expect(classes(gradeEnvio())).toEqual(["grid", "grid-cols-2", "gap-2.5"]);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────────
+// Etapa 4 da compra Nacional: o Nacional não tem Envio (envioEfetivo). O DIR nunca aparece nem é enviado, mesmo com um Courier
+// guardado de quando era Importação; o Pagamento da transportadora vale como hoje, pelo nome (AJC ou Doctor).
+describe("compra Nacional: sem DIR; Pagamento da transportadora pelo nome", () => {
+  it("regra pura: no Nacional o DIR nunca se aplica e o pagamento vale só pelo nome (com qualquer Envio guardado)", () => {
+    for (const modalEnvio of [SIMPLES, FORMAL, "Air Cargo", ""]) {
+      expect(controleEntregaAplicavel({ compra: "nacional", modalEnvio, transportadoraNome: "AJC" }, "dirProtocolo"), modalEnvio).toBe(false);
+      expect(controleEntregaAplicavel({ compra: "nacional", modalEnvio, transportadoraNome: "AJC" }, "pagamentoTransportadora"), modalEnvio).toBe(true);
+      expect(controleEntregaAplicavel({ compra: "nacional", modalEnvio, transportadoraNome: "Braspress" }, "pagamentoTransportadora"), modalEnvio).toBe(false);
+    }
+    // Controle: a Importação com Courier Simples continua com DIR e sem pagamento.
+    expect(controleEntregaAplicavel({ compra: "importacao", modalEnvio: SIMPLES, transportadoraNome: "AJC" }, "dirProtocolo")).toBe(true);
+    expect(controleEntregaAplicavel({ compra: "importacao", modalEnvio: SIMPLES, transportadoraNome: "AJC" }, "pagamentoTransportadora")).toBe(false);
+  });
+
+  it.each([
+    [SIMPLES, "AJC", "AJC pendente"],
+    [FORMAL, "Doctor", "Doctor pendente"],
+  ])("Nacional com %s guardado + %s: ao marcar Entregue, sem DIR e com o pagamento '%s'", async (envio, nome, rotulo) => {
+    abrir(processo({ compra: "nacional", modal_envio: envio, transportadora_nacional_nome: nome, despachante: null }));
+    await esperar();
+    await escolher("pf-status", "Entregue");
+    expect(existe("pf-dir-protocolo")).toBe(false);
+    expect(existe("pf-transp-pagamento")).toBe(true);
+    expect(texto($("#pf-transp-pagamento"))).toBe(rotulo);
+    expect(await opcoes("pf-transp-pagamento")).toEqual(["—", `${nome} pendente`, `${nome} pago`]);
+    await salvarEConfirmarEntrega();
+    expect(saida.update).toHaveLength(1);
+    const patch = nafio(saida.update[0]![1]);
+    expect(patch).toMatchObject({ status: "entregue", pagamentoTransportadora: "pendente" });
+    expect(patch).not.toHaveProperty("dirProtocolo");
+  });
+
+  it("controle: a mesma Importação com Courier Simples ganha o DIR padrão e não mostra o pagamento", async () => {
+    abrir(processo({ modal_envio: SIMPLES, transportadora_nacional_nome: "AJC", despachante: null }));
+    await esperar();
+    await escolher("pf-status", "Entregue");
+    expect(existe("pf-dir-protocolo")).toBe(true);
+    expect(existe("pf-transp-pagamento")).toBe(false);
+  });
+
+  it("Nacional com um DIR guardado: o select não aparece e o valor não vai no patch", async () => {
+    abrir(
+      processo({
+        compra: "nacional",
+        status: "entregue",
+        data_entrega: "2026-11-10",
+        modal_envio: SIMPLES,
+        dir_protocolo: "dir_no_drive",
+        transportadora_nacional_nome: "AJC",
+      }),
+    );
+    await esperar();
+    expect(existe("pf-dir-protocolo")).toBe(false);
+    await escolher("pf-transp-pagamento", "AJC pago");
+    salvar();
+    await esperar();
+    expect(saida.update).toEqual([["proc_1", { pagamentoTransportadora: "pago", parcial: true }]]);
+  });
+
+  it("criar Nacional já Entregue, depois de escolher Courier Simples na Importação: pagamento 'pendente' e nenhum DIR", async () => {
+    abrir(null);
+    await esperar();
+    digitar("pf-paciente", "maria");
+    await nextTick();
+    await escolher("pf-consultor", "Dani");
+    await escolher("pf-modal", SIMPLES);
+    await escolher("pf-compra", "Nacional");
+    await escolher("pf-transp-nome", "AJC");
+    await escolher("pf-status", "Entregue");
+    expect(existe("pf-dir-protocolo")).toBe(false);
+    await salvarEConfirmarEntrega();
+    expect(saida.submit).toHaveLength(1);
+    expect(saida.submit[0]).toMatchObject({ compra: "nacional", status: "entregue", pagamentoTransportadora: "pendente" });
+    expect(nafio(saida.submit[0])).not.toHaveProperty("dirProtocolo");
+    expect(nafio(saida.submit[0])).not.toHaveProperty("modalEnvio");
+  });
+
+  it("Importação com Courier Simples e Entregue (DIR padrão posto) trocada para Nacional: o DIR some e não vai", async () => {
+    abrir(null);
+    await esperar();
+    digitar("pf-paciente", "maria");
+    await nextTick();
+    await escolher("pf-consultor", "Dani");
+    await escolher("pf-modal", SIMPLES);
+    await escolher("pf-status", "Entregue");
+    expect(existe("pf-dir-protocolo")).toBe(true);
+    await escolher("pf-compra", "Nacional");
+    expect(existe("pf-dir-protocolo")).toBe(false);
+    await salvarEConfirmarEntrega();
+    expect(nafio(saida.submit[0])).not.toHaveProperty("dirProtocolo");
+  });
+});
