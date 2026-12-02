@@ -68,7 +68,10 @@ vi.mock("../../app/composables/useToast", () => ({ useToast: () => ({ showToast:
 vi.mock("../../app/components/GlobalHeader.vue", async () => {
   const { defineComponent: define, h: hh } = await import("vue");
   return {
-    default: define({ setup: (_p, { slots }) => () => hh("div", [slots.filters?.(), slots.tabs?.()]) }),
+    default: define({
+      props: { title: { type: String, default: "" }, subtitle: { type: String, default: "" } },
+      setup: (p, { slots }) => () => hh("div", [hh("p", { id: "cabecalho-subtitulo" }, p.subtitle), slots.filters?.(), slots.tabs?.()]),
+    }),
   };
 });
 
@@ -303,6 +306,14 @@ describe("ir até um processo (?processo=<id>) na Lista", () => {
     expect($("#processo-group-list")).not.toBeNull();
     expect($("#processo-row-i1")).not.toBeNull();
     expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-i1");
+  });
+});
+
+describe("subtítulo da página", () => {
+  it("neutro (vale para Importação e Nacional): 'Acompanhamento dos processos em andamento.'", async () => {
+    await montarPagina();
+    expect(texto("#cabecalho-subtitulo")).toBe("Acompanhamento dos processos em andamento.");
+    expect(texto("#cabecalho-subtitulo")).not.toMatch(/importa/i);
   });
 });
 
