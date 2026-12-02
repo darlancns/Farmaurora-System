@@ -1,12 +1,13 @@
 import type { Processo } from "#shared/types/processo";
+import { ehNacional } from "#shared/utils/compraNacional";
 
 // "Ir até um processo" em /processos: a rota recebe ?processo=<id>; a página expande o grupo do
 // consultor, troca a aba se preciso, limpa filtros que escondem o processo, rola até a linha
-// (id "processo-row-<id>") e a destaca por alguns segundos.
+// (id "processo-row-<id>", "processo-delivered-<id>" ou "processo-nacional-<id>") e a destaca por alguns segundos.
 export const QUERY_PROCESSO = "processo";
 export const DESTAQUE_PROCESSO_MS = 4000;
 
-export type AbaProcessos = "andamento" | "entregues";
+export type AbaProcessos = "andamento" | "entregues" | "nacional";
 
 export interface RotaProcesso {
   path: string;
@@ -25,6 +26,7 @@ export interface PlanoFocoProcesso {
 
 // `todos`: tudo o que a página carregou. `visiveis`: o que sobra depois dos filtros ativos.
 // null = o processo não existe na lista (apagado, ou fora do escopo do usuário).
+// Compra Nacional vai SEMPRE para a aba Nacional (entregue ou não); a Importação, por status, como sempre.
 export function planejarFocoProcesso(
   todos: Processo[],
   visiveis: Processo[],
@@ -33,7 +35,7 @@ export function planejarFocoProcesso(
   const processo = todos.find((p) => p.id === processoId);
   if (!processo) return null;
   return {
-    aba: processo.status === "entregue" ? "entregues" : "andamento",
+    aba: ehNacional(processo) ? "nacional" : processo.status === "entregue" ? "entregues" : "andamento",
     limparFiltros: !visiveis.some((p) => p.id === processoId),
   };
 }

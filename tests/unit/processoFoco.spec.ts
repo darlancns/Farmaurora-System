@@ -57,6 +57,27 @@ describe("planejarFocoProcesso", () => {
     expect(planejarFocoProcesso([a, b], [b], "a")).toEqual({ aba: "andamento", limparFiltros: true });
   });
 
+  it("compra Nacional vai para a aba Nacional, em andamento ou entregue (e com status herdado da importação)", () => {
+    const nAndamento = { ...proc("n1", "elaboracao_fornecedores"), compra: "nacional" as const };
+    const nEntregue = { ...proc("n2", "entregue"), compra: "nacional" as const };
+    const nHerdado = { ...proc("n3", "desembaraco"), compra: "nacional" as const };
+    const todos = [a, b, nAndamento, nEntregue, nHerdado];
+    expect(planejarFocoProcesso(todos, todos, "n1")).toEqual({ aba: "nacional", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, todos, "n2")).toEqual({ aba: "nacional", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, todos, "n3")).toEqual({ aba: "nacional", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, [a], "n2")).toEqual({ aba: "nacional", limparFiltros: true });
+  });
+
+  it("Importação (marcada ou sem o campo, como os antigos) segue por status, como antes", () => {
+    const iMarcada = { ...proc("i1"), compra: "importacao" as const };
+    const iEntregue = { ...proc("i2", "entregue"), compra: "importacao" as const };
+    const todos = [a, b, iMarcada, iEntregue];
+    expect(planejarFocoProcesso(todos, todos, "i1")).toEqual({ aba: "andamento", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, todos, "i2")).toEqual({ aba: "entregues", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, todos, "a")).toEqual({ aba: "andamento", limparFiltros: false });
+    expect(planejarFocoProcesso(todos, todos, "b")).toEqual({ aba: "entregues", limparFiltros: false });
+  });
+
   it("processo que não existe (apagado ou fora do escopo): null", () => {
     expect(planejarFocoProcesso([a, b], [a, b], "zzz")).toBeNull();
     expect(planejarFocoProcesso([], [], "a")).toBeNull();

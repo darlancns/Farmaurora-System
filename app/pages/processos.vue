@@ -250,7 +250,8 @@ async function irParaProcessoNoKanban(id: string): Promise<void> {
 
 async function irParaProcesso(id: string): Promise<void> {
   if (mostrarKanban.value) return irParaProcessoNoKanban(id);
-  const plano = planejarFocoProcesso(processos.value, filteredProcessos.value, id);
+  // Visíveis: a Importação depois de todos os filtros e a aba Nacional (só Empresa, Responsável e busca).
+  const plano = planejarFocoProcesso(processos.value, [...filteredProcessos.value, ...nacionalList.value], id);
   limparQueryProcesso();
   if (!plano) {
     if (!error.value) showToast("Processo não encontrado.");
@@ -275,7 +276,10 @@ async function irParaProcesso(id: string): Promise<void> {
   await nextTick();
   await nextTick();
 
-  const linha = document.getElementById(`processo-row-${id}`) ?? document.getElementById(`processo-delivered-${id}`);
+  const linha =
+    document.getElementById(`processo-row-${id}`) ??
+    document.getElementById(`processo-delivered-${id}`) ??
+    document.getElementById(`processo-nacional-${id}`);
   linha?.scrollIntoView({ block: "center", behavior: "smooth" });
   destacarPorUmTempo(id);
   painelId.value = id;

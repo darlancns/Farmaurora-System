@@ -250,6 +250,51 @@ describe("aba Nacional: só na Lista, depois de Entregues, com contador", () => 
   });
 });
 
+describe("ir até um processo (?processo=<id>) na Lista", () => {
+  it("um Nacional entregue abre a aba Nacional, acha a linha processo-nacional-<id> e abre a barra", async () => {
+    estado.rota.query = { processo: "n3" };
+    const rolou: string[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      rolou.push(this.id);
+    };
+    try {
+      await montarPagina();
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+    expect($("#processo-nacional-list")).not.toBeNull();
+    expect($("#tab-nacional")!.className).toContain("border-accent-dark");
+    expect(rolou).toContain("processo-nacional-n3");
+    expect($("#processo-nacional-n3")!.className).toContain("outline-accent-dark");
+    expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-n3");
+  });
+
+  it("um Nacional escondido pela busca: limpa a busca e vai para a aba Nacional", async () => {
+    await montarPagina();
+    await buscar("Ana");
+    expect(texto("#tab-nacional")).toBe("Nacional (0)");
+    estado.rota.query = { processo: "n1" };
+    await assentar();
+    expect($<HTMLInputElement>("#processo-search")!.value).toBe("");
+    expect(linhasNacional()).toEqual(NACIONAIS);
+    expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-n1");
+  });
+
+  it("Importação continua como antes: entregue vai para Entregues, em andamento para Em andamento", async () => {
+    estado.rota.query = { processo: "i3" };
+    await montarPagina();
+    expect($("#processo-delivered-list")).not.toBeNull();
+    expect($("#processo-delivered-i3")).not.toBeNull();
+    desmontar();
+    estado.rota.query = { processo: "i1" };
+    await montarPagina();
+    expect($("#processo-group-list")).not.toBeNull();
+    expect($("#processo-row-i1")).not.toBeNull();
+    expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-i1");
+  });
+});
+
 describe("Kanban: nenhum Nacional", () => {
   beforeEach(() => localStorage.setItem("followup-visao", "kanban"));
 
