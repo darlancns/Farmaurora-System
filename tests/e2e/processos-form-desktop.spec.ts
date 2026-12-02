@@ -574,8 +574,16 @@ test.describe("/processos em lg+ — formulário Novo/Editar processo (idêntico
           const zona = page.locator("#processo-anexos-escolher");
           await expect(zona).toContainText("Arraste arquivos aqui ou escolha");
           expect(await zona.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+          // A frase de limites e a palavra "Opcional" saíram da tela: a frase fica só para leitor de tela (caixa de 1px).
           await expect(page.locator("#processo-anexos-ajuda")).toHaveText("Até 10 arquivos por vez, 25 MB cada. Programas (.exe, .msi…) não são aceitos.");
-          await expect(page.locator("#processo-anexos-opcional")).toHaveText("Opcional");
+          expect((await page.locator("#processo-anexos-ajuda").boundingBox())!.width).toBeLessThanOrEqual(1);
+          await expect(page.locator("#processo-anexos-opcional")).toHaveCount(0);
+          await expect(bloco).not.toContainText("Opcional");
+          // O título assenta sobre a borda de cima como a legenda de Pendências (mesmo x; a caixa do bloco desce 7,75px por causa da borda).
+          const legenda = (await page.locator("#btn-add-pendencia").locator("xpath=ancestor::fieldset//legend").boundingBox())!;
+          const titulo = (await page.locator("#processo-anexos-titulo").boundingBox())!;
+          expect(Math.abs(titulo.x - blocoCaixa.x - (legenda.x - pend.x))).toBeLessThanOrEqual(1);
+          expect(Math.abs(titulo.y - (blocoCaixa.y - 7.75) - (legenda.y - pend.y))).toBeLessThanOrEqual(1);
         });
 
         test("Documentos: escolher e soltar arquivos monta a lista (recusa na hora) e NÃO escreve nada no servidor", async ({ page }) => {

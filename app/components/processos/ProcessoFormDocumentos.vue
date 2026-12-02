@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { LEGEND_CLASS } from "../../utils/processoFormClasses";
 import { arquivosDoSoltar, arrastoTemArquivos, instalarBarreiraDeArquivos } from "../../utils/arrastarArquivos";
 import { formatarTamanho, tituloDoAvisoDeRecusa, type RecusaDeArquivo } from "../../utils/processoDocumentosApresentacao";
 import { LIMITE_ARQUIVOS_DO_FORMULARIO, rodapeDosArquivos, type ArquivoDoFormulario } from "../../utils/processoFormArquivos";
@@ -96,15 +97,21 @@ watch(
 );
 
 // Mesma moldura dos fieldsets (borda, raio, padding), SEM o `lg:min-w-min` deles: aquilo é para <fieldset> (que nasce com min-width: min-content);
-// aqui é um <div>, e o nome comprido de um arquivo (truncado) não pode alargar o formulário.
-const BLOCO_CLASS = "min-w-0 rounded-md border border-hairline p-3";
-const TITULO = "text-[11px] font-semibold text-ink-soft uppercase";
+// aqui é um <div>, e o nome comprido de um arquivo (truncado) não pode alargar o formulário. O título reproduz a legenda do fieldset: mesmas classes
+// (LEGEND_CLASS) assentadas sobre a borda de cima, com o fundo do modal cobrindo o traço atrás do texto.
+// No fieldset a legenda (16,5px de altura) fica no alto da caixa e a borda desce até o meio dela; aqui a borda fica no alto da caixa e o título sobe
+// meio pixel acima dela. Para os dois ficarem iguais: a caixa desce 7,75px (meia legenda menos o meio pixel da borda: mesmo vão entre os blocos) e o
+// padding de cima ganha esses mesmos 7,75px (o conteúdo começa onde começa no fieldset).
+const BLOCO_CLASS = "relative mt-[7.75px] min-w-0 rounded-md border border-hairline p-3 pt-[19.75px]";
+const TITULO_CLASS = `absolute top-[-0.5px] left-3 -translate-y-1/2 bg-paper-raised ${LEGEND_CLASS}`;
 </script>
 
 <template>
   <div
     id="processo-anexos"
     data-testid="processo-anexos"
+    role="group"
+    aria-labelledby="processo-anexos-titulo"
     :class="BLOCO_CLASS"
     @dragenter="aoEntrar"
     @dragover="aoArrastarSobre"
@@ -119,15 +126,14 @@ const TITULO = "text-[11px] font-semibold text-ink-soft uppercase";
       multiple
       hidden
       tabindex="-1"
+      aria-describedby="processo-anexos-ajuda"
       aria-label="Escolher arquivos para anexar ao processo"
       @change="aoEscolher"
     />
 
-    <div class="mb-1 flex items-center justify-between gap-2">
-      <p id="processo-anexos-titulo" :class="TITULO">Documentos</p>
-      <span id="processo-anexos-opcional" class="text-[11px] text-ink-soft">Opcional</span>
-    </div>
-    <p id="processo-anexos-ajuda" class="mb-2.5 text-[12px] leading-snug text-ink-soft">
+    <p id="processo-anexos-titulo" :class="TITULO_CLASS">Documentos</p>
+    <!-- Só para leitor de tela (ligado à zona e ao input por aria-describedby): na tela, quem explica os limites é o aviso de recusa. -->
+    <p id="processo-anexos-ajuda" class="sr-only">
       Até {{ LIMITE_ARQUIVOS_DO_FORMULARIO }} arquivos por vez, 25 MB cada. Programas (.exe, .msi…) não são aceitos.
     </p>
 

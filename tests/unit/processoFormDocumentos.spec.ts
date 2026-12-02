@@ -210,17 +210,28 @@ describe("vazio", () => {
     await esperar();
   });
 
-  it("cabeçalho 'Documentos' à esquerda e 'Opcional' à direita", () => {
-    expect(texto($("#processo-anexos-titulo"))).toBe("Documentos");
-    expect(texto($("#processo-anexos-opcional"))).toBe("Opcional");
-    const cabecalho = $("#processo-anexos-titulo")!.parentElement!;
-    expect(cabecalho.className).toContain("justify-between");
-    expect(cabecalho.firstElementChild).toBe($("#processo-anexos-titulo"));
-    expect(cabecalho.lastElementChild).toBe($("#processo-anexos-opcional"));
+  it("o título 'Documentos' assenta sobre a borda como a legenda dos fieldsets (mesmas classes), num grupo nomeado por ele", () => {
+    const bloco = $("#processo-anexos")!;
+    const titulo = $("#processo-anexos-titulo")!;
+    expect(texto(titulo)).toBe("Documentos");
+    expect(bloco.getAttribute("role")).toBe("group");
+    expect(bloco.getAttribute("aria-labelledby")).toBe("processo-anexos-titulo");
+    // as classes da legenda de Pendências e dos demais (LEGEND_CLASS, sem editar processoFormClasses.ts) + a posição sobre a borda de cima
+    const legenda = $$("#processo-form fieldset legend").find((l) => texto(l) === "Pendências")!;
+    for (const classe of legenda.className.split(/\s+/)) expect(titulo.classList.contains(classe), classe).toBe(true);
+    expect(titulo.classList.contains("absolute")).toBe(true);
+    // a moldura é a dos fieldsets: mesma borda, raio e padding lateral
+    for (const classe of ["rounded-md", "border", "border-hairline", "p-3"]) expect(bloco.classList.contains(classe), classe).toBe(true);
   });
 
-  it("texto de ajuda: até 10 por vez, 25 MB cada, programas não aceitos", () => {
-    expect(texto($("#processo-anexos-ajuda"))).toBe("Até 10 arquivos por vez, 25 MB cada. Programas (.exe, .msi…) não são aceitos.");
+  it("nada de 'Opcional' nem da frase de limites na tela: a frase fica só para leitor de tela, ligada à zona e ao <input>", () => {
+    expect($("#processo-anexos")!.textContent).not.toContain("Opcional");
+    expect($("#processo-anexos-opcional")).toBeNull();
+    const ajuda = $("#processo-anexos-ajuda")!;
+    expect(texto(ajuda)).toBe("Até 10 arquivos por vez, 25 MB cada. Programas (.exe, .msi…) não são aceitos.");
+    expect(ajuda.classList.contains("sr-only")).toBe(true); // visualmente oculta
+    expect($("#processo-anexos-escolher")!.getAttribute("aria-describedby")).toBe("processo-anexos-ajuda");
+    expect($("#processo-anexos-input")!.getAttribute("aria-describedby")).toBe("processo-anexos-ajuda");
   });
 
   it("zona tracejada no desktop e botão tracejado de 48px no celular (o mesmo botão), com os dois textos", () => {
