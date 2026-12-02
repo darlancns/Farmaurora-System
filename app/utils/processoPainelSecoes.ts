@@ -1,4 +1,5 @@
 import type { Processo } from "#shared/types/processo";
+import { ehNacional } from "#shared/utils/compraNacional";
 import type { ChaveIconeEstado, ChaveIconePainel } from "./processoIcones";
 import { controlesEntregaParaTela, type ControleEntrega, type ProcessoControlesEntrega } from "./processoControlesEntrega";
 import { nomeFornecedorCurto } from "./nomeFornecedorCurto";
@@ -55,6 +56,7 @@ function controlesDoPainel(processo: Partial<ProcessoControlesEntrega>): Control
     transportadoraNacional: processo.transportadoraNacional,
     pagamentoTransportadora: processo.pagamentoTransportadora,
     dirProtocolo: processo.dirProtocolo,
+    compra: processo.compra,
   });
 }
 
@@ -85,10 +87,12 @@ function celulaControle(controles: ControleEntrega[], chave: ControleEntrega["ch
 /**
  * "Envio e desembaraço": Envio | Cia. aérea; Nº AWB | Despachante; e, SÓ em Entregue com valor (Courier Simples/Formal), o DIR
  * e Protocolo numa LINHA NOVA (a linha do AWB continua com 2 células). Sem nenhum campo, null (o título some junto).
+ * Compra Nacional: null sempre (não tem Envio nem DIR), mesmo com os valores de Importação guardados no banco.
  */
 export function secaoEnvio(
   processo: Pick<Processo, "modalEnvio" | "companhiaAerea" | "numeroAwb" | "despachante"> & Partial<ProcessoControlesEntrega>,
 ): SecaoPainel | null {
+  if (ehNacional(processo)) return null;
   const mostraDespachante = mostraDespachanteTransportadora(processo);
   const linhas = [
     presentes([
@@ -104,7 +108,7 @@ export function secaoEnvio(
   return linhas.length ? { titulo: "Envio e desembaraço", linhas } : null;
 }
 
-/** "Entrega": Transportadora (nome · cotação · valor; some no Courier Simples), o Pagamento da transportadora (só em Entregue com valor) e Local de entrega, cada um numa linha. */
+/** "Entrega": Transportadora (nome · cotação · valor; some no Courier Simples, mas não no Nacional, que é sem Envio), o Pagamento da transportadora (só em Entregue com valor) e Local de entrega, cada um numa linha. */
 export function secaoEntrega(
   processo: Pick<Processo, "modalEnvio" | "transportadoraNacional" | "localEntrega"> & Partial<ProcessoControlesEntrega>,
 ): SecaoPainel | null {

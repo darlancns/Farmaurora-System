@@ -2,6 +2,7 @@ import { precisaDespachanteTransportadora } from "#shared/constants/processos";
 import type { Medicamento, Processo } from "#shared/types/processo";
 import { linhaLaboratorioBrand } from "#shared/utils/laboratorio";
 import { formatarDataBR } from "#shared/utils/dataBrasilia";
+import { datasDoNacional, ehNacional, envioEfetivo } from "#shared/utils/compraNacional";
 import { formatCurrency } from "./formatters";
 
 // Regras puras do painel lateral do Kanban (app/components/processos/ProcessoPainel.vue). Testadas em
@@ -50,10 +51,11 @@ export function linhasMedicamentos(medicamentos: readonly Medicamento[]): string
 
 /**
  * Despachante e Transportadora aparecem? Mesma regra do formulário (precisaDespachanteTransportadora): Courier
- * Simples esconde os dois; qualquer outro envio (inclusive vazio ou o legado "Courier") mostra.
+ * Simples esconde os dois; qualquer outro envio (inclusive vazio ou o legado "Courier") mostra. O envio é o EFETIVO: a compra
+ * Nacional é "sem Envio" e mostra a Transportadora mesmo com um Courier Simples guardado.
  */
-export function mostraDespachanteTransportadora(processo: Pick<Processo, "modalEnvio">): boolean {
-  return precisaDespachanteTransportadora(processo.modalEnvio);
+export function mostraDespachanteTransportadora(processo: Pick<Processo, "modalEnvio" | "compra">): boolean {
+  return precisaDespachanteTransportadora(envioEfetivo(processo));
 }
 
 /** "Nome · Cotação · R$ valor" (só as partes preenchidas), ou "" sem transportadora. */
@@ -82,8 +84,29 @@ function dataIsoParaTela(valor: string | undefined): string {
   return texto ? formatarDataBR(texto) || texto : "";
 }
 
-export function camposDatas(processo: Pick<Processo, "datas">): CampoData[] {
+// Id na barra de cada data do Nacional (os de sempre da Importação: painel-data-compra-po, painel-previsao-entrega, painel-data-entrega).
+const ID_NA_BARRA: Partial<Record<keyof Processo["datas"], string>> = {
+  dataCompraPO: "data-compra-po",
+  previsaoEntrega: "previsao-entrega",
+  dataEntrega: "data-entrega",
+};
+
+/**
+ * Compra Nacional: só as 3 datas dela (datasDoNacional, na ordem e com os rótulos de lá: "Data da compra", "Previsão de entrega",
+ * "Data de entrega"). As 9 de Importação guardadas não aparecem (continuam no banco).
+ */
+function camposDatasNacional(d: Processo["datas"]): CampoData[] {
+  return datasDoNacional().map(({ campo, rotulo }) => ({
+    id: ID_NA_BARRA[campo]!,
+    rotulo,
+    valor: campo === "dataEntrega" ? dataIsoParaTela(d.dataEntrega) : (d[campo] ?? ""),
+    ...(campo === "previsaoEntrega" ? { destaque: true } : {}),
+  }));
+}
+
+export function camposDatas(processo: Pick<Processo, "datas" | "compra">): CampoData[] {
   const d = processo.datas;
+  if (ehNacional(processo)) return camposDatasNacional(d);
   return [
     { id: "data-compra-po", rotulo: "Compra (PO)", valor: d.dataCompraPO ?? "" },
     { id: "data-embarque", rotulo: "Embarque", valor: d.dataEmbarque ?? "" },
@@ -105,7 +128,7 @@ export function camposDatas(processo: Pick<Processo, "datas">): CampoData[] {
  * o painel do Kanban e o detalhe da Lista mostram: data vazia não aparece (nem o rótulo, nem "—"); sem nenhuma, a seção
  * Datas some. O formulário continua com todos os campos (camposDatas).
  */
-export function camposDatasPreenchidos(processo: Pick<Processo, "datas">): CampoData[] {
+export function camposDatasPreenchidos(processo: Pick<Processo, "datas" | "compra">): CampoData[] {
   return camposDatas(processo).filter((c) => c.valor.trim() !== "");
 }
 
