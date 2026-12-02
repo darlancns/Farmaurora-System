@@ -1,4 +1,5 @@
 import type { Processo } from "../types/processo";
+import { ehNacional } from "./compraNacional";
 import { formatarDataBR, hojeBrasilia, parseDataISO } from "./dataBrasilia";
 import { primeiroDiaUtilApos } from "./diaUtil";
 import { podeVerAlertaMandado } from "./mandadoPermissao";
@@ -11,6 +12,7 @@ import type { Role } from "./rbac";
 // Quando é devido: há prazo_anvisa (AAAA-MM-DD), o status NÃO é Entregue (Liberado continua avisando) e o dia de hoje
 // em Brasília (nunca o fuso do navegador) é IGUAL OU POSTERIOR ao primeiro dia útil ESTRITAMENTE depois do prazo
 // (diaUtil.ts), a partir das 00h. Se ninguém abrir o sistema nesse dia, aparece na primeira abertura depois.
+// Compra Nacional NUNCA (não tem manifestação da ANVISA), mesmo com o prazo herdado da Importação.
 // Some quando: a ciência registrada (alerta_anvisa_ciente_prazo) é IGUAL ao prazo atual, o prazo é apagado ou o status
 // vira Entregue. Prazo ALTERADO depois da ciência: a ciência guardada deixa de bater e o aviso volta para o prazo novo.
 //
@@ -20,7 +22,7 @@ import type { Role } from "./rbac";
 export const TITULO_AVISO_PRAZO_ANVISA = "Prazo limite pra Manifestação da ANVISA";
 
 /** Só o necessário do processo para decidir. */
-export type ProcessoParaAvisoAnvisa = Pick<Processo, "status" | "alertaAnvisaCientePrazo"> & {
+export type ProcessoParaAvisoAnvisa = Pick<Processo, "status" | "alertaAnvisaCientePrazo" | "compra"> & {
   datas: Pick<Processo["datas"], "prazoAnvisa">;
 };
 
@@ -41,6 +43,7 @@ export function avisoPrazoAnvisaDevido(processo: ProcessoParaAvisoAnvisa, agora:
   const naoDevido: AvisoPrazoAnvisaDevido = { devido: false, prazo, diaAviso };
 
   if (!prazo || !diaAviso) return naoDevido;
+  if (ehNacional(processo)) return naoDevido;
   if (processo.status === "entregue") return naoDevido;
   if (processo.alertaAnvisaCientePrazo === prazo) return naoDevido; // ciência dada PARA ESTE prazo
   if (hojeBrasilia(agora) < diaAviso) return naoDevido;

@@ -1,6 +1,7 @@
 import { FORNECEDOR_NACIONAL } from "#shared/constants/processos";
 import type { FornecedorLido } from "#shared/types/Cadastro";
 import type { FornecedorProcesso, Processo, StatusProcesso } from "#shared/types/processo";
+import { ehNacional } from "#shared/utils/compraNacional";
 import { mesmoNomeCadastro, rotuloFornecedorPagamento } from "#shared/utils/pagamentoCadastro";
 import { DATA_BR_RE, diferencaEmDias, hojeBrasilia, parseDataBR, somarDiasISO } from "#shared/utils/dataBrasilia";
 
@@ -110,6 +111,8 @@ export function calcularNotificacoesFornecedor(
   const notificacoes: NotificacaoFornecedor[] = [];
 
   for (const processo of processos) {
+    // Compra Nacional nunca cobra o fornecedor: nem com fornecedor do Cadastro, nem com datas herdadas da Importação.
+    if (ehNacional(processo)) continue;
     if (processo.alertaFornecedorResolvido) continue;
     if (!STATUS_ALERTAVEIS_FORNECEDOR.includes(processo.status)) continue;
     if (processo.datas.aberturaThread?.trim()) continue;

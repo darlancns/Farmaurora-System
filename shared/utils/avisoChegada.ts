@@ -1,4 +1,5 @@
 import type { Processo } from "../types/processo";
+import { ehNacional } from "./compraNacional";
 import {
   diferencaEmDias,
   formatarDataCurta,
@@ -17,6 +18,7 @@ import type { Role } from "./rbac";
 //
 // Quando é devido: status "em_transito" E data_chegada_brasil de hoje ou já passada E, se for HOJE, o horário de
 // Brasília (America/Sao_Paulo — nunca o fuso do navegador) já é 13:00 ou mais. Data vencida aparece na hora.
+// Compra Nacional NUNCA (não tem Chegada ao Brasil), mesmo com status e data herdados da Importação.
 
 /** A partir desta hora (Brasília) o aviso de uma chegada prevista para HOJE passa a valer. */
 export const HORA_CORTE_AVISO_CHEGADA = 13;
@@ -67,7 +69,7 @@ export interface AvisoChegadaDevido {
 }
 
 /** Só o necessário do processo para decidir. */
-export type ProcessoParaAvisoChegada = Pick<Processo, "status"> & { datas: Pick<Processo["datas"], "dataChegadaBrasil"> };
+export type ProcessoParaAvisoChegada = Pick<Processo, "status" | "compra"> & { datas: Pick<Processo["datas"], "dataChegadaBrasil"> };
 
 /**
  * O processo deve mostrar o aviso "chegou?" agora? `agora` é injetável (testes). Toda a conta é em datas civis e
@@ -77,6 +79,7 @@ export function avisoChegadaDevido(processo: ProcessoParaAvisoChegada, agora: Da
   const dataPrevista = interpretarDataChegadaPrevista(processo.datas.dataChegadaBrasil, agora);
   const naoDevido: AvisoChegadaDevido = { devido: false, dataPrevista, rotuloData: "", diasAtraso: 0 };
 
+  if (ehNacional(processo)) return naoDevido;
   if (processo.status !== "em_transito" || !dataPrevista) return naoDevido;
 
   const hojeISO = hojeBrasilia(agora);
