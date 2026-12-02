@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { arquivosDoSoltar, arrastoTemArquivos, instalarBarreiraDeArquivos } from "../../utils/arrastarArquivos";
 import { formatarTamanho, tituloDoAvisoDeRecusa, type RecusaDeArquivo } from "../../utils/processoDocumentosApresentacao";
-import { FIELDSET_CLASS } from "../../utils/processoFormClasses";
 import { LIMITE_ARQUIVOS_DO_FORMULARIO, rodapeDosArquivos, type ArquivoDoFormulario } from "../../utils/processoFormArquivos";
 import DocumentoSelo from "./DocumentoSelo.vue";
 import DocumentosAvisoRecusa from "./DocumentosAvisoRecusa.vue";
@@ -96,6 +95,9 @@ watch(
   },
 );
 
+// Mesma moldura dos fieldsets (borda, raio, padding), SEM o `lg:min-w-min` deles: aquilo é para <fieldset> (que nasce com min-width: min-content);
+// aqui é um <div>, e o nome comprido de um arquivo (truncado) não pode alargar o formulário.
+const BLOCO_CLASS = "min-w-0 rounded-md border border-hairline p-3";
 const TITULO = "text-[11px] font-semibold text-ink-soft uppercase";
 </script>
 
@@ -103,7 +105,7 @@ const TITULO = "text-[11px] font-semibold text-ink-soft uppercase";
   <div
     id="processo-anexos"
     data-testid="processo-anexos"
-    :class="FIELDSET_CLASS"
+    :class="BLOCO_CLASS"
     @dragenter="aoEntrar"
     @dragover="aoArrastarSobre"
     @dragleave="aoSair"

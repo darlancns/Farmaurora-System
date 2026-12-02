@@ -173,6 +173,17 @@ describe("a estrutura do formulário continua a mesma (regras do formulário)", 
     expect(ids.some((id) => id.startsWith("pf-") || id.startsWith("btn-"))).toBe(false);
   });
 
+  it("o bloco não herda o lg:min-w-min dos fieldsets: o nome comprido de um arquivo não alarga o formulário (achado nas capturas)", async () => {
+    abrir(null);
+    await esperar();
+    const classes = ($("#processo-anexos")!.getAttribute("class") ?? "").split(/\s+/);
+    expect(classes).toContain("min-w-0");
+    expect(classes).not.toContain("lg:min-w-min");
+    await escolher([arquivo(`${"nome muito comprido ".repeat(8)}.pdf`, 100)]);
+    expect($("#processo-anexos-lista p.truncate")!.className).toContain("truncate"); // o nome é cortado, não quebra nem estoura
+    expect($("#processo-anexos-lista p.truncate")!.parentElement!.className).toContain("min-w-0");
+  });
+
   it("o modal continua com 720px no desktop e tela cheia no celular (classes do casco inalteradas)", async () => {
     abrir(null);
     await esperar();
