@@ -2,7 +2,7 @@ import { normalizarStatusProcesso, STATUS_PROCESSO_LABELS } from "../constants/p
 import type { ProcessoDatas, TipoCompraProcesso } from "../types/processo";
 
 // Regras puras da compra NACIONAL do Follow-Up (sem Vue, sem rede), para o app e o servidor. Testadas em
-// tests/unit/compraNacional.spec.ts.
+// tests/unit/compraNacional.spec.ts e tests/unit/processoFormNacional.spec.ts.
 //
 // O Nacional (compra feita no Brasil) tem tratamento próprio: fica só na aba "Nacional" da Lista, não tem o bloco "Envio e
 // desembaraço" no formulário, tem 3 datas e só 2 status (Em andamento e Entregue). Os valores de Importação que um processo
@@ -99,3 +99,24 @@ export function datasDoNacional(): DataDoNacional[] {
     { id: "pf-data-entrega", campo: "dataEntrega", rotulo: "Data de entrega" },
   ];
 }
+
+// ── Campos só da Importação ───────────────────────────────────────────────────────────────────────────
+// O que o formulário do Nacional esconde e NUNCA envia (nem na criação, nem no patch da edição): o bloco "Envio e desembaraço"
+// (Envio, Cia. aérea, Nº AWB, Despachante e o DIR, que mora nele) e as 9 datas que não são as 3 de datasDoNacional(). O valor
+// gravado de um processo que virou Nacional fica no banco, intocado, e volta se a compra voltar a ser Importação.
+
+export const CAMPOS_SO_DA_IMPORTACAO = ["modalEnvio", "companhiaAerea", "numeroAwb", "despachante", "dirProtocolo"] as const;
+
+export type CampoSoDaImportacao = (typeof CAMPOS_SO_DA_IMPORTACAO)[number];
+
+export const DATAS_SO_DA_IMPORTACAO: readonly (keyof ProcessoDatas)[] = [
+  "dataEmbarque",
+  "aberturaThread",
+  "dataChegadaBrasil",
+  "registroRadar",
+  "registroDuimp",
+  "registroLpco",
+  "msAnexadoEm",
+  "prazoAnvisa",
+  "supostaEstimativa",
+];
