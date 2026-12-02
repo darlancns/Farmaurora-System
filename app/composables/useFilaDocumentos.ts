@@ -47,6 +47,8 @@ export interface ItemDeEnvio {
 export interface ResultadoDeAdicionar {
   adicionados: number;
   recusados: RecusaDeArquivo[];
+  /** As chaves das linhas criadas, na ordem dos arquivos aceitos: para acompanhar o fim deste lote (ver useAvisoDeEnvioDeDocumentos). */
+  chaves: string[];
 }
 
 interface Segredo {
@@ -278,7 +280,7 @@ function adicionar(processoId: string, selecionados: readonly File[]): Resultado
     instalarAvisoDeSaida();
     void prepararLote(processoId, lote);
   }
-  return { adicionados: lote.length, recusados };
+  return { adicionados: lote.length, recusados, chaves: lote.map((item) => item.chave) };
 }
 
 /**
@@ -344,7 +346,7 @@ const haEnvioEmAndamento = computed(() => haEnvioEmAndamentoNosItens(itens));
 
 /**
  * O CONTRATO da fila (Etapa 4 e 5):
- *  - adicionar(processoId, arquivos[])      valida, recusa na hora o que não serve, enfileira o resto; { adicionados, recusados }
+ *  - adicionar(processoId, arquivos[])      valida, recusa na hora o que não serve, enfileira o resto; { adicionados, recusados, chaves }
  *  - itensDoProcesso(processoId)            as linhas (estado, %, nome, tamanho, mensagem); NUNCA o caminho do Storage
  *  - cancelar(chave)                        cancela na fila/enviando ou descarta com erro (tira a linha e apaga o pendente)
  *  - tentarDeNovo(chave)                    descarta o pendente e prepara de novo

@@ -163,8 +163,9 @@ describe("useCriarProcesso — o id vale por formulário aberto", () => {
 
     iniciar();
     await expect(criar(payload())).rejects.toBeInstanceOf(ApiError); // erro: o usuário tenta de novo
-    await expect(criar(payload())).resolves.toEqual({ tipo: "criado" });
+    const criado = await criar(payload());
     const [a, b] = posts().map((p) => p.body!.id);
+    expect(criado).toEqual({ tipo: "criado", id: a }); // devolve o id do processo criado (o que os documentos do formulário precisam)
     expect(a).toMatch(ID_VALIDO);
     expect(b).toBe(a);
 
@@ -172,6 +173,15 @@ describe("useCriarProcesso — o id vale por formulário aberto", () => {
     await criar(payload());
     expect(posts()[2]!.body!.id).toMatch(ID_VALIDO);
     expect(posts()[2]!.body!.id).not.toBe(a);
+  });
+
+  it("sem id do formulário (encerrar, ou sem crypto), o id devolvido é o que o SERVIDOR gerou", async () => {
+    responderPost = () => ({ status: 201, corpo: processoCriado("proc_gerado_pelo_servidor") });
+    const { iniciar, encerrar, criar } = useCriarProcesso();
+    iniciar();
+    encerrar();
+    await expect(criar(payload())).resolves.toEqual({ tipo: "criado", id: "proc_gerado_pelo_servidor" });
+    expect(posts()[0]!.body).not.toHaveProperty("id");
   });
 
   it("encerrar esquece o id (nenhum id vai se ninguém abriu o formulário) e sem crypto o POST vai sem id", async () => {
@@ -192,7 +202,10 @@ describe("useCriarProcesso — o id vale por formulário aberto", () => {
     listaDoServidor = [processoCriado("proc_ja_existe")];
     const { iniciar, criar } = useCriarProcesso();
     iniciar();
-    await expect(criar(payload())).resolves.toEqual({ tipo: "ja_criado" });
+    const resultado = await criar(payload());
+    // O 409 só vem com o id gerado por ESTE formulário: é ele o id do processo que já existe (e dos documentos escolhidos no formulário).
+    expect(resultado).toEqual({ tipo: "ja_criado", id: posts()[0]!.body!.id });
+    expect(resultado.id).toMatch(ID_VALIDO);
     await vi.waitFor(() => expect(useProcessos().processos.value.map((p) => p.id)).toEqual(["proc_ja_existe"]));
     expect(gets()).toHaveLength(1);
   });

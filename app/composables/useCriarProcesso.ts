@@ -2,7 +2,12 @@ import { gerarIdNovoProcesso } from "#shared/utils/idNovoProcesso";
 import type { NewProcessoDTO } from "#shared/types/processo";
 import { ProcessoJaCriadoError, useProcessos } from "./useProcessos";
 
-export type ResultadoCriarProcesso = { tipo: "criado" } | { tipo: "ja_criado" };
+/**
+ * O que `criar` devolve. `id` é o do processo que EXISTE no servidor: o criado agora (`criado`) ou o que um envio anterior deste mesmo
+ * formulário já tinha criado (`ja_criado`, o id gerado ao abrir o formulário). É o que os documentos escolhidos no formulário precisam
+ * para ser enviados.
+ */
+export type ResultadoCriarProcesso = { tipo: "criado"; id: string } | { tipo: "ja_criado"; id: string };
 
 /**
  * Criação de processo pelo formulário "Novo processo", com a segunda proteção contra envio repetido (a primeira é a trava de
@@ -25,12 +30,13 @@ export function useCriarProcesso() {
 
   async function criar(payload: NewProcessoDTO): Promise<ResultadoCriarProcesso> {
     try {
-      await addProcesso(idDoFormulario ? { ...payload, id: idDoFormulario } : payload);
-      return { tipo: "criado" };
+      const criado = await addProcesso(idDoFormulario ? { ...payload, id: idDoFormulario } : payload);
+      return { tipo: "criado", id: criado.id };
     } catch (e) {
-      if (e instanceof ProcessoJaCriadoError) {
+      // O 409 só acontece com o id gerado por ESTE formulário (idDoFormulario), então é ele o id do processo que já existe.
+      if (e instanceof ProcessoJaCriadoError && idDoFormulario) {
         void fetchProcessos(true); // o processo existe no servidor: traz para a tela (sem esperar)
-        return { tipo: "ja_criado" };
+        return { tipo: "ja_criado", id: idDoFormulario };
       }
       throw e;
     }

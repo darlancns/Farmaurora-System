@@ -49,7 +49,11 @@ async function ate(condicao: () => void) {
 describe("adicionar: valida, recusa na hora o que não serve e põe o resto na fila", () => {
   it("UMA chamada de preparar para o lote inteiro, com nome, tamanho e tipo de cada arquivo", async () => {
     const r = fila.adicionar(P1, [arquivo("Laudo.pdf", 1200, "application/pdf"), arquivo("foto.png", 300, "image/png"), arquivo("sem-tipo.dat", 5, "")]);
-    expect(r).toEqual({ adicionados: 3, recusados: [] });
+    expect(r).toMatchObject({ adicionados: 3, recusados: [] });
+    // as chaves das linhas criadas, na ordem dos arquivos (para acompanhar o fim do lote)
+    expect(r.chaves).toHaveLength(3);
+    expect(new Set(r.chaves).size).toBe(3);
+    expect(r.chaves).toEqual(itens().map((i) => i.chave));
     await ate(() => expect(itens().every((i) => i.preparado)).toBe(true));
     expect(prepararChamadas()).toHaveLength(1);
     expect(prepararChamadas()[0]!.corpo).toEqual({
