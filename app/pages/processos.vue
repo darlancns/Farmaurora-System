@@ -8,7 +8,6 @@ import type {
   ProcessoFormPatchPayload,
   StatusProcesso,
 } from "#shared/types/processo";
-import { MENSAGEM_PROCESSO_JA_CRIADO } from "#shared/utils/idNovoProcesso";
 import { useAberturaPorBusca } from "../composables/useAberturaPorBusca";
 import { useConflitoEdicaoProcesso } from "../composables/useConflitoEdicaoProcesso";
 import { useCriarProcesso } from "../composables/useCriarProcesso";
@@ -16,6 +15,7 @@ import { useProcessos } from "../composables/useProcessos";
 import { useAuth } from "../composables/useAuth";
 import { useMoverProcesso } from "../composables/useMoverProcesso";
 import { useRecarregarAoVoltar } from "../composables/useRecarregarAoVoltar";
+import { useSalvarNovoProcesso } from "../composables/useSalvarNovoProcesso";
 import { useCadastrosFollowUp } from "../composables/useCadastrosFollowUp";
 import { useConsultores } from "../composables/useConsultores";
 import { useToast } from "../composables/useToast";
@@ -326,6 +326,9 @@ const {
 // Criação com id gerado UMA vez ao abrir o formulário e reaproveitado em qualquer reenvio dele (o 2º POST com o mesmo id
 // recebe 409 em vez de criar outro). Um formulário novo gera outro id. Ver useCriarProcesso.
 const { iniciar: iniciarCriacao, encerrar: encerrarCriacao, criar: criarProcesso } = useCriarProcesso();
+// "Salvar" do formulário de NOVO processo: cria o processo e, só se der certo, entrega à fila de envio os documentos escolhidos nele (a fila vive
+// fora do formulário e segue com ele fechado). Ver useSalvarNovoProcesso.
+const salvarNovoProcesso = useSalvarNovoProcesso(criarProcesso);
 
 function openCreateForm(): void {
   if (!canWriteProcessos.value) return;
@@ -401,18 +404,12 @@ function handleUnchanged(): void {
 // botão. Libera no finally (sucesso, erro ou conflito). Fechar o modal NÃO é bloqueado durante o envio.
 const { emAndamento: salvando, executar: executarEnvio } = useTravaEnvio();
 
-async function handleSubmit(payload: NewProcessoDTO): Promise<void> {
+async function handleSubmit(payload: NewProcessoDTO, arquivos: File[] = []): Promise<void> {
   if (!canWriteProcessos.value) return;
   await executarEnvio(async () => {
-    try {
-      const resultado = await criarProcesso(payload);
-      // "Já criado": o 1º envio deste formulário criou o processo (a lista é recarregada em segundo plano). Fecha com aviso
-      // neutro, sem o toast de sucesso duplicado.
-      showToast(resultado.tipo === "ja_criado" ? MENSAGEM_PROCESSO_JA_CRIADO : "Processo adicionado");
-      closeForm();
-    } catch (e) {
-      showToast(getErrorMessage(e, "Erro ao adicionar processo"));
-    }
+    // Criou (ou já existia): fecha. "Já criado" mantém o aviso neutro, sem o toast de sucesso duplicado. Se criar falhar, o toast de erro sai e o
+    // formulário continua aberto, com a lista de arquivos como estava e nada enviado.
+    if (await salvarNovoProcesso(payload, arquivos)) closeForm();
   });
 }
 
