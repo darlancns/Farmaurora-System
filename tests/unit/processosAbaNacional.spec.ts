@@ -281,6 +281,17 @@ describe("ir até um processo (?processo=<id>) na Lista", () => {
     expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-n1");
   });
 
+  it("um Nacional que a busca já mostra: vai para a aba Nacional sem limpar a busca", async () => {
+    await montarPagina();
+    await buscar("Nara");
+    estado.rota.query = { processo: "n3" };
+    await assentar();
+    expect($<HTMLInputElement>("#processo-search")!.value).toBe("Nara");
+    expect($("#tab-nacional")!.className).toContain("border-accent-dark");
+    expect(linhasNacional()).toEqual(["n3"]);
+    expect($("[data-testid='processo-painel']")!.id).toBe("processo-painel-n3");
+  });
+
   it("Importação continua como antes: entregue vai para Entregues, em andamento para Em andamento", async () => {
     estado.rota.query = { processo: "i3" };
     await montarPagina();
@@ -322,6 +333,22 @@ describe("Kanban: nenhum Nacional", () => {
     await clicar("#processo-visao-toggle-lista");
     expect($("#processo-nacional-list")).not.toBeNull();
     expect(localStorage.getItem("followup-visao")).toBe("lista"); // só a visão é lembrada, nunca a aba
+  });
+
+  it("ir para o Kanban a partir da aba Nacional: Cotações ASD e Mandado voltam a aparecer, valer e contar na bolinha", async () => {
+    localStorage.setItem("followup-visao", "lista");
+    await montarPagina();
+    await escolher("filtro-cotacao", "Cotações ASD");
+    await clicar("#tab-nacional");
+    expect($("#filtro-cotacao")).toBeNull();
+    expect($("#badge-filtros-ativos")).toBeNull();
+    await clicar("#processo-visao-toggle-kanban");
+    expect($("#filtro-cotacao")).not.toBeNull();
+    expect($("#filtro-mandado-campo")).not.toBeNull();
+    expect(texto("#badge-filtros-ativos")).toBe("1");
+    expect(cardsKanban()).toEqual(["i1", "i2"]); // ASD vale no Kanban (tira o Entregue i3, como sempre)
+    await escolher("filtro-mandado", "Com Mandado de Segurança");
+    expect(cardsKanban()).toEqual(["i2"]);
   });
 });
 
