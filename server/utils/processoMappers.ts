@@ -22,6 +22,7 @@ import {
 } from "../../shared/constants/processos";
 import { NUMERO_REMESSA_PADRAO, normalizarNumeroRemessa } from "../../shared/utils/numeroRemessa";
 import { lerMedicamento } from "../../shared/utils/laboratorio";
+import { statusEfetivo } from "../../shared/utils/compraNacional";
 import { num } from "./storeKit";
 
 // Mapeadores puros linha (Supabase, tabela `follow_up`) ↔ modelo Processo —
@@ -227,6 +228,8 @@ export function montarProcesso(row: FollowUpRow): Processo {
   if (row.prazo_anvisa != null) datas.prazoAnvisa = row.prazo_anvisa;
   if (row.data_entrega != null) datas.dataEntrega = row.data_entrega;
 
+  // Sempre presente. Sem a coluna (ou valor fora da lista, que a CHECK não deixa existir) = "importacao".
+  const compra = isTipoCompra(row.compra) ? row.compra : TIPO_COMPRA_PADRAO;
   const processo: Processo = {
     id: row.id,
     paciente: row.paciente,
@@ -237,15 +240,16 @@ export function montarProcesso(row: FollowUpRow): Processo {
     medicamentos: (row.medicamentos ?? []).map((m) => lerMedicamento(m ?? {})),
     // PONTO ÚNICO da normalização do status legado: toda leitura do servidor (lista, um processo, retorno de
     // PATCH, /chegada, /mover) passa por aqui, então nenhuma tela nem regra do servidor vê um valor fora dos 5.
-    status: normalizarStatusProcesso(row.status),
+    // Compra Nacional: o status EFETIVO (statusEfetivo: Entregue, senão Em andamento = elaboracao_fornecedores). Só a leitura
+    // muda: o banco guarda o valor que tinha (ex.: Desembaraço de quando era Importação) e o updated_at (a versão) não mexe.
+    status: statusEfetivo(normalizarStatusProcesso(row.status), compra),
     datas,
     pendencias: row.pendencias ?? [],
     atualizacoes: (row.atualizacoes ?? []).map((a) => ({ ...a })),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     statusDesde: row.status_desde ?? row.created_at,
-    // Sempre presente. Sem a coluna (ou valor fora da lista, que a CHECK não deixa existir) = "importacao".
-    compra: isTipoCompra(row.compra) ? row.compra : TIPO_COMPRA_PADRAO,
+    compra,
   };
 
   if (row.numero_po != null) processo.numeroPo = row.numero_po;

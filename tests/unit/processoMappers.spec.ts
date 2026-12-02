@@ -201,7 +201,8 @@ describe("montarProcesso", () => {
       numeroAwb: "AWB-123",
       // item antigo (sem laboratorio/brand na linha) volta com "" nos dois
       medicamentos: [{ nome: "MED A", dosagem: "10mg", quantidade: "2", laboratorio: "", brand: "" }],
-      status: "em_transito",
+      // A linha é compra Nacional: o em_transito gravado volta como o status efetivo (Em andamento). Ver nacionalStatusServidor.spec.ts.
+      status: "elaboracao_fornecedores",
       datas: { dataCompraPO: "2026-01-01", dataEmbarque: "2026-01-05" },
       localEntrega: "SP",
       numeroProcesso: "PROC-1",
