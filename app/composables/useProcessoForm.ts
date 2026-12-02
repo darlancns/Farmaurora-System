@@ -25,6 +25,14 @@ import {
   padroesAoEntregar,
   transportadoraDoPagamento,
 } from "#shared/utils/entregaPadroes";
+import {
+  CAMPOS_SO_DA_IMPORTACAO,
+  DATAS_SO_DA_IMPORTACAO,
+  ehNacional,
+  envioEfetivo,
+  STATUS_NACIONAL,
+  statusEfetivo,
+} from "#shared/utils/compraNacional";
 import { capitalizarIniciais, lerMedicamento, normalizarLaboratorio } from "#shared/utils/laboratorio";
 import { NUMERO_REMESSA_PADRAO } from "#shared/utils/numeroRemessa";
 import { aplicarMascaraNumeroPo } from "../utils/aplicarMascaraNumeroPo";
@@ -58,7 +66,8 @@ import type { AppSelectOption } from "../types/appSelect";
 export interface FormState {
   paciente: string;
   numeroRemessa: string; // Nº Remessa: só dígitos (ex.: "2"); novo processo começa em "1"; vazio ao salvar vale 1
-  // "Compra" (Importação | Nacional): sempre um dos dois. Campo independente: escolher Nacional não limpa nem trava nada.
+  // "Compra" (Importação | Nacional): sempre um dos dois. Escolher Nacional não limpa nem trava nada: esconde o bloco "Envio e
+  // desembaraço" e 9 datas (os valores continuam aqui e voltam na Importação) e deixa o status com as 2 opções do Nacional.
   compra: TipoCompraProcesso;
   numeroPo: string; // PO, já mascarado: PO26-10-0471 (ou vazio; incompleto não salva)
   pasta: string;
@@ -178,6 +187,16 @@ export interface UseProcessoFormReturn {
   despachanteOptions: ComputedRef<AppSelectOption<string>[]>;
   transportadoraOptions: ComputedRef<AppSelectOption<string>[]>;
   showDespachanteTransportadora: ComputedRef<boolean>;
+  // Compra = Nacional no formulário: some o bloco "Envio e desembaraço", as Datas ficam com 3 campos e o status com 2 opções.
+  compraNacional: ComputedRef<boolean>;
+  // O USUÁRIO trocou a Compra: ajusta o status (ver onCompraChange).
+  onCompraChange: (compra: TipoCompraProcesso) => void;
+  // Status como o select o mostra (statusEfetivo) e as opções dele (5 na Importação, 2 no Nacional).
+  statusMostrado: ComputedRef<StatusProcesso>;
+  statusOptions: ComputedRef<AppSelectOption<StatusProcesso>[]>;
+  // Nacional com algum valor de Importação escondido (Envio, Cia., AWB, Despachante, DIR ou uma das 9 datas): mostra o aviso
+  // de que ele fica guardado.
+  temImportacaoGuardada: ComputedRef<boolean>;
   // Cia. aérea depende do modal: opções, desabilitado sem modal e limpeza automática ao trocar o modal.
   ciaAereaOptions: ComputedRef<AppSelectOption<string>[]>;
   ciaAereaDesabilitada: ComputedRef<boolean>;
@@ -255,11 +274,16 @@ export function useProcessoForm(
     };
   }
 
+  const compraNacional = computed(() => ehNacional(form));
+  // O Envio que as regras enxergam: o do formulário na Importação; nenhum no Nacional (o valor guardado fica escondido).
+  const envio = (): string | undefined => envioEfetivo(form) || undefined;
+
   // Air Cargo e Courier Formal exigem Despachante e Transportadora; Courier
   // Simples esconde os dois. Qualquer outro valor (vazio, ou o legado "Courier"
   // de registros migrados) cai no comportamento padrão de mostrar os campos —
   // nunca esconde dado já preenchido por causa de um valor que não reconhecemos.
-  const showDespachanteTransportadora = computed(() => precisaDespachanteTransportadora(form.modalEnvio));
+  // Pelo Envio EFETIVO: no Nacional (sem Envio) a Transportadora nacional sempre aparece.
+  const showDespachanteTransportadora = computed(() => precisaDespachanteTransportadora(envio()));
 
   // Cia. aérea: opções do modal atual (+ valor antigo fora da lista, se for o caso). Sem modal, desabilitada.
   const ciaAereaOptions = computed(() => montarCiaAereaOptions(form.modalEnvio, form.companhiaAerea));
@@ -285,6 +309,7 @@ export function useProcessoForm(
   // Pagamento da transportadora: só com status Entregue, envio que mostra a transportadora e nome AJC ou Doctor. As opções
   // levam o NOME ("AJC pendente" / "Doctor pago"); o valor é só pendente | pago. DIR e Protocolo: só com status Entregue e
   // envio Courier; Simples tem os 3 com protocolo, Formal só "Pegar DIR" e "DIR no Drive". "—" (vazio) limpa.
+  // Tudo pelo Envio EFETIVO: no Nacional o DIR nunca aparece e o pagamento vale pelo nome (AJC ou Doctor).
   const transportadoraDoNome = computed(() => transportadoraDoPagamento(form.transportadoraNome));
   const mostrarPagamentoTransportadora = computed(
     () => form.status === "entregue" && showDespachanteTransportadora.value && transportadoraDoNome.value !== null,
@@ -297,8 +322,8 @@ export function useProcessoForm(
       { value: "pago", label: `${nome} pago` },
     ];
   });
-  const mostrarDirProtocolo = computed(() => form.status === "entregue" && controleDirDoModal(form.modalEnvio) !== null);
-  const dirProtocoloRotulo = computed(() => (controleDirDoModal(form.modalEnvio) === "formal" ? "DIR" : "DIR e Protocolo"));
+  const mostrarDirProtocolo = computed(() => form.status === "entregue" && controleDirDoModal(envio()) !== null);
+  const dirProtocoloRotulo = computed(() => (controleDirDoModal(envio()) === "formal" ? "DIR" : "DIR e Protocolo"));
   const dirProtocoloOptions = computed<AppSelectOption<DirProtocoloProcesso | "">[]>(() => [
     { value: "", label: "—" },
     ...dirsDoModal(form.modalEnvio).map((valor) => ({ value: valor, label: ROTULOS_DIR_PROTOCOLO[valor] })),
@@ -311,8 +336,9 @@ export function useProcessoForm(
   } = {};
 
   function aplicarPadroesNoFormulario(): void {
+    // Envio EFETIVO: um Nacional nunca ganha DIR por um Courier guardado de quando era Importação.
     const padroes = padroesAoEntregar({
-      modalEnvio: form.modalEnvio || undefined,
+      modalEnvio: envio(),
       transportadoraNacional: form.transportadoraNome.trim() ? { nome: form.transportadoraNome.trim() } : undefined,
       pagamentoTransportadora: form.pagamentoTransportadora || undefined,
       dirProtocolo: form.dirProtocolo || undefined,
@@ -338,8 +364,48 @@ export function useProcessoForm(
     delete padroesAplicados.dir;
   }
 
+  // ── Status e Compra ─────────────────────────────────────────────────────────────────────────────────
+  // No Nacional o select mostra o status EFETIVO (statusEfetivo: um "Em trânsito" guardado aparece como "Em andamento") e só as
+  // 2 opções de STATUS_NACIONAL; na Importação, o status como está e as 5 opções de sempre.
+  const statusMostrado = computed<StatusProcesso>(() => statusEfetivo(form.status, form.compra));
+  const statusOptions = computed<AppSelectOption<StatusProcesso>[]>(() =>
+    compraNacional.value ? STATUS_NACIONAL.map((s) => ({ value: s.valor, label: s.rotulo })) : STATUS_OPTIONS,
+  );
+
+  // Conversão que ESTE formulário fez ao trocar a Compra para Nacional (o status de antes e o valor posto), para devolver o de
+  // antes se a Compra voltar a Importação sem a pessoa ter escolhido outro status no meio tempo.
+  let statusConvertido: { antes: StatusProcesso; valor: StatusProcesso } | null = null;
+
+  // O USUÁRIO trocou a Compra. Para Nacional: um status que o Nacional não tem (Em trânsito, Desembaraço, Liberado, legados)
+  // passa a "Em andamento" (elaboracao_fornecedores). De volta para Importação: o status volta ao que era antes da troca (o do
+  // banco, se a pessoa não o mudou). Os demais campos não mudam: os escondidos continuam no formulário.
+  function onCompraChange(compra: TipoCompraProcesso): void {
+    const eraNacional = compraNacional.value;
+    form.compra = compra;
+    const nacional = compraNacional.value;
+    if (nacional && !eraNacional) {
+      const efetivo = statusEfetivo(form.status, compra);
+      if (efetivo !== form.status) {
+        statusConvertido = { antes: form.status, valor: efetivo };
+        form.status = efetivo;
+      }
+    } else if (!nacional && eraNacional) {
+      if (statusConvertido && form.status === statusConvertido.valor) form.status = statusConvertido.antes;
+      statusConvertido = null;
+    }
+  }
+
+  // Nacional com algum valor só da Importação preenchido (escondido): o aviso "ficam guardados" aparece nas Datas.
+  const temImportacaoGuardada = computed(
+    () =>
+      compraNacional.value &&
+      ([...CAMPOS_SO_DA_IMPORTACAO, ...DATAS_SO_DA_IMPORTACAO] as const).some((campo) => String(form[campo] ?? "").trim() !== ""),
+  );
+
   function onStatusChange(status: StatusProcesso): void {
     const anterior = form.status;
+    // Nacional: escolher o status que já aparece (ex.: "Em andamento" sobre um "Em trânsito" guardado) não muda nada.
+    if (compraNacional.value && statusEfetivo(status, form.compra) === statusEfetivo(anterior, form.compra)) return;
     form.status = status;
     if (status === "entregue" && anterior !== "entregue") aplicarPadroesNoFormulario();
     else if (status !== "entregue" && anterior === "entregue") desfazerPadroesAplicados();
@@ -363,6 +429,7 @@ export function useProcessoForm(
     fornecedor.load(undefined);
     inicial = null;
     versaoAbertura = undefined;
+    statusConvertido = null;
     delete padroesAplicados.pagamento;
     delete padroesAplicados.dir;
   }
@@ -415,6 +482,7 @@ export function useProcessoForm(
 
     inicial = estadoAtual();
     versaoAbertura = processo.updatedAt;
+    statusConvertido = null;
     delete padroesAplicados.pagamento;
     delete padroesAplicados.dir;
   }
@@ -564,6 +632,11 @@ export function useProcessoForm(
     despachanteOptions,
     transportadoraOptions,
     showDespachanteTransportadora,
+    compraNacional,
+    onCompraChange,
+    statusMostrado,
+    statusOptions,
+    temImportacaoGuardada,
     ciaAereaOptions,
     ciaAereaDesabilitada,
     onModalEnvioChange,
