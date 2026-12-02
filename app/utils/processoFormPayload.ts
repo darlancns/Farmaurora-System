@@ -18,6 +18,13 @@ import {
   LIMITE_LABORATORIO,
   precisaDespachanteTransportadora,
 } from "#shared/constants/processos";
+import {
+  CAMPOS_SO_DA_IMPORTACAO,
+  DATAS_SO_DA_IMPORTACAO,
+  ehNacional,
+  envioEfetivo,
+  statusEfetivo,
+} from "#shared/utils/compraNacional";
 import { controleDirDoModal, transportadoraDoPagamento } from "#shared/utils/entregaPadroes";
 import { normalizarLaboratorio, tamanhoLaboratorio } from "#shared/utils/laboratorio";
 import { NUMERO_PO_ERRO, normalizarNumeroPo, numeroPoValido } from "#shared/utils/numeroPo";
@@ -77,14 +84,17 @@ export type ControleEntrega = "pagamentoTransportadora" | "dirProtocolo";
  * O controle SE APLICA ao envio/transportadora atuais? (não olha o status)
  *  - dirProtocolo: o envio é Courier Simples ou Courier Formal;
  *  - pagamentoTransportadora: o envio mostra a transportadora (Courier Simples a esconde) E o nome é AJC ou Doctor.
+ * O envio é o EFETIVO (envioEfetivo): no Nacional não há Envio, então o DIR nunca se aplica e o pagamento vale só pelo nome
+ * (AJC ou Doctor), mesmo com um Envio de Importação guardado. Sem `compra` = Importação.
  * Controle que não se aplica NUNCA vai no payload: o servidor o recusaria (400) e o valor gravado só fica oculto.
  */
 export function controleEntregaAplicavel(
-  form: Pick<ProcessoFormState, "modalEnvio" | "transportadoraNome">,
+  form: Pick<ProcessoFormState, "modalEnvio" | "transportadoraNome"> & { compra?: TipoCompraProcesso },
   controle: ControleEntrega,
 ): boolean {
-  if (controle === "dirProtocolo") return controleDirDoModal(form.modalEnvio) !== null;
-  return precisaDespachanteTransportadora(form.modalEnvio) && transportadoraDoPagamento(form.transportadoraNome) !== null;
+  const envio = envioEfetivo(form);
+  if (controle === "dirProtocolo") return controleDirDoModal(envio) !== null;
+  return precisaDespachanteTransportadora(envio) && transportadoraDoPagamento(form.transportadoraNome) !== null;
 }
 
 // Air Cargo e Courier Formal exigem Despachante e Transportadora; Courier Simples esconde os dois (regra em
@@ -232,6 +242,8 @@ const CAMPOS_ESCALARES = [
 ] as const;
 
 const LIMPAVEIS = new Set<string>(CAMPOS_PROCESSO_LIMPAVEIS);
+const SO_DA_IMPORTACAO = new Set<string>(CAMPOS_SO_DA_IMPORTACAO);
+const DATAS_SO_IMPORTACAO = new Set<string>(DATAS_SO_DA_IMPORTACAO);
 
 // PATCH de EDIÇÃO diferencial: só o que o usuário alterou desde que o formulário foi aberto.
 //
@@ -256,6 +268,10 @@ const LIMPAVEIS = new Set<string>(CAMPOS_PROCESSO_LIMPAVEIS);
 // - `versaoAbertura` (o updatedAt do processo quando o formulário abriu) vai como `versao` SÓ se o patch
 //   traz pendências ou medicamentos: o servidor confere a versão para não apagar a lista que outra pessoa
 //   gravou no meio tempo. Patch só com campos simples não leva versão (continua sem conferência).
+// - Compra NACIONAL no estado atual: os campos só da Importação (Envio, Cia., AWB, Despachante, DIR e as 9 datas de
+//   DATAS_SO_DA_IMPORTACAO) NUNCA vão, nem os mudados antes de trocar a Compra: estão escondidos e o banco os guarda como
+//   estão. O status é comparado pelo valor EFETIVO do Nacional (statusEfetivo): um "Em trânsito" guardado e o "Em andamento"
+//   que a tela mostra são o mesmo status, então trocar a Compra para Nacional não grava status (o guardado volta na Importação).
 export function montarPatchDiferencial(
   inicial: EstadoEdicao,
   atual: EstadoEdicao,
@@ -264,8 +280,10 @@ export function montarPatchDiferencial(
   const p0 = buildBasePayload(inicial.form, inicial.medicamentos, inicial.pendencias, inicial.fornecedor);
   const p1 = buildBasePayload(atual.form, atual.medicamentos, atual.pendencias, atual.fornecedor);
   const patch: Record<string, unknown> = {};
+  const nacional = ehNacional(atual.form);
 
   for (const campo of CAMPOS_ESCALARES) {
+    if (nacional && SO_DA_IMPORTACAO.has(campo)) continue;
     const antes = p0[campo];
     const depois = p1[campo];
     if (antes === depois) continue;
@@ -281,13 +299,17 @@ export function montarPatchDiferencial(
     patch[campo] = depois === undefined && LIMPAVEIS.has(campo) ? null : depois;
   }
 
-  if (p0.status !== p1.status) patch.status = p1.status;
+  const statusMudou = nacional
+    ? statusEfetivo(p0.status, "nacional") !== statusEfetivo(p1.status, "nacional")
+    : p0.status !== p1.status;
+  if (statusMudou) patch.status = p1.status;
 
   if (JSON.stringify(p0.medicamentos) !== JSON.stringify(p1.medicamentos)) patch.medicamentos = p1.medicamentos;
   if (JSON.stringify(p0.pendencias) !== JSON.stringify(p1.pendencias)) patch.pendencias = p1.pendencias;
 
   const datas: Record<string, string | null> = {};
   for (const chave of CAMPOS_DATA) {
+    if (nacional && DATAS_SO_IMPORTACAO.has(chave)) continue;
     if (p0.datas[chave] !== p1.datas[chave]) datas[chave] = p1.datas[chave] ?? null;
   }
   if (Object.keys(datas).length) patch.datas = datas;
@@ -348,8 +370,9 @@ function transportadoraSemNome(form: ProcessoFormState): boolean {
 // valido/inválido + payload ou mensagem de erro. O componente decide o que
 // fazer com o resultado (emitir "invalid", ou "update"/"submit" com o
 // payload). Ordem de checagem: paciente, PO, consultor, Nº Remessa,
-// despachante (condicionado ao modalEnvio) e, por último, a transportadora
-// (opcional, mas cotação/valor exigem o nome).
+// despachante (condicionado ao Envio EFETIVO: o Nacional não tem Envio e
+// nunca o exige) e, por último, a transportadora (opcional, mas cotação/valor
+// exigem o nome; vale quando o bloco aparece, também pelo Envio efetivo).
 //
 // `inicial` = estado do formulário quando foi carregado (na criação, o formulário vazio). Só com ele a
 // transportadora é validada, e apenas se o bloco foi TOCADO e está VISÍVEL: um processo que já tem
@@ -384,14 +407,16 @@ export function validarProcessoForm(
   }
   // Só o Despachante é obrigatório nesses modais; a Transportadora nacional é opcional (o bloco
   // continua visível, mas pode ficar em branco — buildTransportadoraNacional devolve undefined).
-  if (form.modalEnvio === "Air Cargo" || form.modalEnvio === "Courier Formal") {
+  // Envio EFETIVO: no Nacional o Envio guardado (escondido) não conta e o Despachante nunca é exigido.
+  const envio = envioEfetivo(form);
+  if (envio === "Air Cargo" || envio === "Courier Formal") {
     if (!form.despachante.trim()) {
       return { valido: false, erro: "Despachante é obrigatório para o envio selecionado." };
     }
   }
   if (
     inicial &&
-    precisaDespachanteTransportadora(form.modalEnvio) &&
+    precisaDespachanteTransportadora(envio) &&
     blocoTransportadoraTocado(inicial, form) &&
     transportadoraSemNome(form)
   ) {
@@ -402,5 +427,12 @@ export function validarProcessoForm(
   // Criação: controle que não se aplica ao envio/transportadora não vai (o servidor devolveria 400).
   if (!controleEntregaAplicavel(form, "pagamentoTransportadora")) delete payload.pagamentoTransportadora;
   if (!controleEntregaAplicavel(form, "dirProtocolo")) delete payload.dirProtocolo;
+  // Criação de um NACIONAL: nasce limpo, sem os campos só da Importação (mesmo os digitados antes de trocar a Compra) e com
+  // o status do Nacional (Em andamento ou Entregue). Na edição este payload não vai ao servidor: vai o patch diferencial.
+  if (ehNacional(form)) {
+    for (const campo of CAMPOS_SO_DA_IMPORTACAO) delete payload[campo];
+    for (const chave of DATAS_SO_DA_IMPORTACAO) delete payload.datas[chave];
+    payload.status = statusEfetivo(payload.status, "nacional");
+  }
   return { valido: true, payload };
 }
