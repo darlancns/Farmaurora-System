@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { datasDoNacional } from "#shared/utils/compraNacional";
 import { hojeBrasilia } from "#shared/utils/dataBrasilia";
 import type { DataField, FormState } from "../../composables/useProcessoForm";
 import { FIELDSET_CLASS, INPUT_DATA_CLASS, LABEL_CLASS, LEGEND_CLASS } from "../../utils/processoFormClasses";
@@ -6,8 +8,13 @@ import AppDatePicker from "../AppDatePicker.vue";
 import type { SentidoAno } from "#shared/utils/anoAutomatico";
 import type { FormatoData } from "../../utils/calendario";
 
-defineProps<{
+const props = defineProps<{
   values: Pick<FormState, DataField>;
+  // Compra = Nacional: só as 3 datas de datasDoNacional(); as outras 9 DESMONTAM (v-for de outra lista), e com elas o registro
+  // de cada AppDatePicker no bloqueio do Salvar: uma data inválida digitada num campo escondido não trava o Nacional.
+  nacional?: boolean;
+  // Nacional com valor de Importação escondido: a linha "ficam guardados" no fim do bloco.
+  importacaoGuardada?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -26,7 +33,7 @@ const emit = defineEmits<{
 // o MS sempre começa uma linha da grade (col-start-1) nas grades de 2 e 4 colunas; na de 3 (sm) eles já caem juntos.
 const hoje = hojeBrasilia();
 
-const CAMPOS: ReadonlyArray<{
+interface CampoData {
   id: string;
   campo: DataField;
   rotulo: string;
@@ -36,7 +43,9 @@ const CAMPOS: ReadonlyArray<{
   classe?: string;
   // Só até hoje (de Brasília): a data de entrega não pode ser futura.
   ateHoje?: boolean;
-}> = [
+}
+
+const CAMPOS: ReadonlyArray<CampoData> = [
   { id: "pf-data-po", campo: "dataCompraPO", rotulo: "Compra (PO)", sentido: "proximo" },
   { id: "pf-data-embarque", campo: "dataEmbarque", rotulo: "Embarque", sentido: "proximo" },
   { id: "pf-thread", campo: "aberturaThread", rotulo: "Abertura thread", sentido: "proximo" },
@@ -63,13 +72,23 @@ const CAMPOS: ReadonlyArray<{
     larguraTotal: true,
   },
 ];
+
+// Nacional: lista PRÓPRIA, na ordem e com os rótulos de datasDoNacional() ("Data da compra", "Previsão de entrega", "Data de
+// entrega"). Cada item herda do mesmo campo da Importação o resto (sentido do ano, formato, até hoje, classes de largura),
+// então a grade e as larguras são as mesmas. Sem order-*: a ordem é a do DOM. Os rótulos da Importação (CAMPOS) não mudam.
+const CAMPOS_NACIONAL: ReadonlyArray<CampoData> = datasDoNacional().map((data) => {
+  const base = CAMPOS.find((c) => c.id === data.id)!;
+  return { ...base, rotulo: data.rotulo };
+});
+
+const campos = computed(() => (props.nacional ? CAMPOS_NACIONAL : CAMPOS));
 </script>
 
 <template>
   <fieldset :class="FIELDSET_CLASS">
     <legend :class="LEGEND_CLASS">Datas</legend>
     <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-      <div v-for="item in CAMPOS" :key="item.id" :class="[item.larguraTotal ? 'col-span-2 sm:col-span-1' : '', item.classe]">
+      <div v-for="item in campos" :key="item.id" :class="[item.larguraTotal ? 'col-span-2 sm:col-span-1' : '', item.classe]">
         <label :for="item.id" :class="LABEL_CLASS">{{ item.rotulo }}</label>
         <AppDatePicker
           :id="item.id"
@@ -85,5 +104,14 @@ const CAMPOS: ReadonlyArray<{
         />
       </div>
     </div>
+    <!-- Só no Nacional com valor de Importação escondido: nota discreta no fim do bloco (nada de fieldset novo). -->
+    <p
+      v-if="nacional && importacaoGuardada"
+      id="pf-aviso-importacao-guardada"
+      role="note"
+      class="mt-2.5 text-[13px] leading-snug text-ink-soft lg:text-[12px]"
+    >
+      Envio e datas de importação ficam guardados e voltam se a compra voltar a ser Importação.
+    </p>
   </fieldset>
 </template>

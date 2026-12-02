@@ -21,7 +21,6 @@ import {
   EMPRESA_OPTIONS,
   MODAL_ENVIO_OPTIONS,
   RESPONSAVEL_OPTIONS,
-  STATUS_OPTIONS,
   STATUS_PAGAMENTO_OPTIONS,
   TIPO_COMPRA_OPTIONS,
 } from "../../utils/processoOptions";
@@ -78,6 +77,11 @@ const {
   despachanteOptions,
   transportadoraOptions,
   showDespachanteTransportadora,
+  compraNacional,
+  onCompraChange,
+  statusMostrado,
+  statusOptions,
+  temImportacaoGuardada,
   ciaAereaOptions,
   ciaAereaDesabilitada,
   onModalEnvioChange,
@@ -282,6 +286,7 @@ function aoCancelarEntrega(): void {
              1) Paciente / Pasta / Nº Ordem  2) Nº Remessa / Compra / Nº do processo  3) Medicamentos e local de entrega
              4) Empresa / Responsável / Consultor / Fornecedor  5) Status / Pagamento  6) Envio e desembaraço (Envio /
              Cia. aérea / Nº AWB / Despachante)  7) Transportadora nacional  8) Datas  9) Pendências.
+             Compra = Nacional: o bloco 6 não existe (v-if) e as Datas ficam com 3 campos; o resto segue igual, na mesma ordem.
              Cada linha e cada fieldset é filho DIRETO deste contêiner: em lg+ ele vira `contents` e os filhos passam a ser
              itens do <form> (flex-col com gap-3.5). -->
         <div class="flex flex-col gap-3.5 py-4 lg:contents" :class="MODAL_PAD_X_CLASS">
@@ -343,10 +348,12 @@ function aoCancelarEntrega(): void {
               <!-- Input de quantidade (−, campo, +): ver ProcessoRemessaStepper.vue. Mínimo 1; vazio/0 vira 1. -->
               <ProcessoRemessaStepper id="pf-numero-remessa" v-model="form.numeroRemessa" rotulo="Nº Ordem" />
             </div>
-            <!-- Compra (Importação | Nacional): campo simples. Escolher Nacional não limpa, trava nem esconde nada. -->
+            <!-- Compra (Importação | Nacional). Escolher Nacional não limpa nem trava nada: esconde (v-if) o bloco "Envio e
+                 desembaraço" e 9 das 12 datas, cujos valores ficam no formulário e voltam na Importação, e deixa o Status com as 2
+                 opções do Nacional (ver onCompraChange). Pasta e PO continuam. -->
             <div :class="SELECT_CAMPO_CLASS">
               <label for="pf-compra" :class="LABEL_CLASS">Compra</label>
-              <AppSelect id="pf-compra" v-model="form.compra" :options="TIPO_COMPRA_OPTIONS" />
+              <AppSelect id="pf-compra" :model-value="form.compra" :options="TIPO_COMPRA_OPTIONS" @update:model-value="onCompraChange" />
             </div>
             <div>
               <label for="pf-numero-processo" :class="LABEL_CLASS">Nº do processo</label>
@@ -409,7 +416,8 @@ function aoCancelarEntrega(): void {
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             <div :class="SELECT_CAMPO_CLASS">
               <label for="pf-status" :class="LABEL_CLASS">Status</label>
-              <AppSelect id="pf-status" :model-value="form.status" :options="STATUS_OPTIONS" @update:model-value="onStatusChange" />
+              <!-- Nacional: só "Em andamento" e "Entregue", mostrando o status efetivo (statusEfetivo). -->
+              <AppSelect id="pf-status" :model-value="statusMostrado" :options="statusOptions" @update:model-value="onStatusChange" />
             </div>
             <div :class="SELECT_CAMPO_CLASS">
               <label for="pf-status-pagamento" :class="LABEL_CLASS">Pagamento</label>
@@ -424,8 +432,9 @@ function aoCancelarEntrega(): void {
                Courier FORMAL com o DIR visível (Entregue), em lg+: grade de 6 colunas; os 2 primeiros filhos (Envio e Cia.) ocupam
                3 colunas cada (metades, como sempre) e os demais (AWB, Despachante, DIR) 2 cada (terços). Os spans vêm do
                CONTÊINER (CLASSES_GRADE_ENVIO_DIR_FORMAL, seletor nth-child): nenhuma célula tem col-span nem largura. Em todos
-               os outros casos a grade é a de sempre (2 colunas). -->
-          <fieldset :class="FIELDSET_CLASS">
+               os outros casos a grade é a de sempre (2 colunas).
+               Compra = Nacional: o bloco inteiro some (v-if, não CSS); os valores continuam no formulário e nunca vão ao servidor. -->
+          <fieldset v-if="!compraNacional" :class="FIELDSET_CLASS">
             <legend :class="LEGEND_CLASS">Envio e desembaraço</legend>
             <div class="grid grid-cols-2 gap-2.5" :class="mostrarDirProtocolo && showDespachanteTransportadora ? CLASSES_GRADE_ENVIO_DIR_FORMAL : undefined">
               <div class="col-span-2 sm:col-span-1" :class="SELECT_CAMPO_CLASS">
@@ -514,7 +523,12 @@ function aoCancelarEntrega(): void {
             </div>
           </fieldset>
 
-          <ProcessoFormDatas :values="form" @update:field="onDataFieldChange" />
+          <ProcessoFormDatas
+            :values="form"
+            :nacional="compraNacional"
+            :importacao-guardada="temImportacaoGuardada"
+            @update:field="onDataFieldChange"
+          />
 
           <!-- Pendências: bloco com moldura como os demais. Mesmo estilo dos botões do bloco de Medicamentos (remover = BOTAO_REMOVER_CLASS;
                adicionar = borda hairline, rounded-md, text-accent-dark, 44px abaixo de lg), com largura total abaixo de lg. -->

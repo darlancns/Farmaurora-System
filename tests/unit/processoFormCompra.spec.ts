@@ -11,8 +11,9 @@ import { CADASTROS_FOLLOWUP_FIXTURE } from "./helpers/cadastrosFollowUpFixtures"
 import { VERSAO, linhaCompleta } from "./helpers/processoEdicaoFixtures";
 
 // O select "Compra" (Importação | Nacional) do formulário do Follow-Up, no componente real (ProcessoFormModal). Padrão Importação ao
-// criar e ao editar um processo antigo; criar sempre manda `compra`; editar manda só se mudou; escolher Nacional não limpa, trava
-// nem esconde nada. A posição e as classes da linha 2 são conferidas em processoFormOrdem.spec.ts.
+// criar e ao editar um processo antigo; criar sempre manda `compra`; editar manda só se mudou; escolher Nacional não limpa nem
+// trava nada, mas esconde o bloco Envio e 9 datas (o resto do formulário do Nacional está em processoFormNacional.spec.ts). A
+// posição e as classes da linha 2 são conferidas em processoFormOrdem.spec.ts.
 
 const montados: Array<{ unmount: () => void; el: HTMLElement }> = [];
 
@@ -182,9 +183,11 @@ describe("editar — o que é enviado", () => {
   it("mexer em outro campo de um processo Nacional não manda compra", async () => {
     const { el, eventos } = abrir(processoCom({ compra: "nacional" }));
     await nextTick();
-    await digitar(el, "pf-awb", "ZZ999");
+    // O Nº AWB não existe no Nacional (Etapa 4): o campo mexido é o Nº do processo.
+    expect(el.querySelector("#pf-awb")).toBeNull();
+    await digitar(el, "pf-numero-processo", "ZZ999");
     await salvar(el);
-    expect(eventos.update).toEqual([["proc_1", { numeroAwb: "ZZ999", parcial: true }]]);
+    expect(eventos.update).toEqual([["proc_1", { numeroProcesso: "ZZ999", parcial: true }]]);
   });
 
   it("trocar para Nacional envia SÓ compra (sem versao)", async () => {
@@ -228,19 +231,55 @@ describe("editar — o que é enviado", () => {
   });
 });
 
-describe("Nacional não limpa, não trava e não esconde nada", () => {
+// Etapa 4: o Nacional ESCONDE (v-if) o bloco "Envio e desembaraço" e 9 das 12 datas; o que fica continua com o mesmo valor e
+// estado (nada é limpo nem travado). O Status é o único que muda de texto: no Nacional ele mostra "Em andamento" no lugar de
+// um status que o Nacional não tem (ver processoFormNacional.spec.ts).
+const ESCONDIDOS_NO_NACIONAL = [
+  "pf-modal",
+  "pf-cia-aerea",
+  "pf-awb",
+  "pf-despachante",
+  "pf-dir-protocolo",
+  "pf-data-embarque",
+  "pf-thread",
+  "pf-chegada",
+  "pf-radar",
+  "pf-duimp",
+  "pf-lpco",
+  "pf-ms-anexado",
+  "pf-prazo-anvisa",
+  "pf-suposta-estimativa",
+];
+
+describe("Nacional não limpa e não trava; esconde o bloco Envio e 9 datas", () => {
   it.each([{}, { status: "entregue", modal_envio: "Courier Formal", companhia_aerea: "DHL", data_entrega: "2026-01-15" }])(
-    "todos os campos e botões ficam com o mesmo valor e estado (%o)",
+    "os campos que ficam têm o mesmo valor e estado; o bloco Envio e as 9 datas saem do DOM e voltam iguais (%o)",
     async (extra) => {
       const { el } = abrir(processoCom(extra));
       await nextTick();
       const antes = retratoDosCampos(el);
-      const quantos = el.querySelectorAll("#processo-form *").length;
       expect(antes.length).toBeGreaterThan(20);
+      // O que vai sumir: o bloco Envio inteiro e as células das 9 datas (com os botões de calendário delas).
+      const envio = el.querySelector("#pf-modal")!.closest("fieldset")!;
+      const celulasEscondidas = ESCONDIDOS_NO_NACIONAL.filter((id) => el.querySelector(`#${id}`)).map(
+        (id) => el.querySelector(`#${id}`)!.closest("fieldset > div > div") ?? el.querySelector(`#${id}`)!,
+      );
+      const fica = (n: Element) => !envio.contains(n) && !celulasEscondidas.some((c) => c.contains(n));
+      const retratoQueFica = [...el.querySelectorAll<HTMLInputElement>("#processo-form input, #processo-form button")]
+        .filter((n) => n.id !== "pf-compra" && n.id !== "pf-status" && !n.closest("ul") && fica(n))
+        .map((n) => `${n.id}|${n.value}|${n.disabled}|${n.readOnly}|${texto(n)}`);
+      expect(retratoQueFica.length).toBeGreaterThan(15);
+
       await escolher(el, "pf-compra", "Nacional");
       expect(texto(botaoCompra(el))).toBe("Nacional");
+      for (const id of ESCONDIDOS_NO_NACIONAL) expect(el.querySelector(`#${id}`), id).toBeNull();
+      expect([...el.querySelectorAll("#processo-form fieldset > legend")].map(texto)).not.toContain("Envio e desembaraço");
+      // Como conjunto: no Nacional a Previsão vem antes da Data de entrega (a ordem é conferida em processoFormOrdem.spec.ts).
+      expect(retratoDosCampos(el).filter((r) => !r.startsWith("pf-status|")).sort()).toEqual([...retratoQueFica].sort());
+
+      // De volta à Importação: tudo exatamente como estava, inclusive o Status.
+      await escolher(el, "pf-compra", "Importação");
       expect(retratoDosCampos(el)).toEqual(antes);
-      expect(el.querySelectorAll("#processo-form *").length).toBe(quantos);
     },
   );
 
