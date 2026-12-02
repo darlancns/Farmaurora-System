@@ -408,6 +408,17 @@ describe("status no Nacional", () => {
     await salvar();
     expect(saida.unchanged).toBe(1);
     await compra("Importação");
+    // Etapa 5: a leitura do servidor (montarProcesso) já entrega o Nacional com o status efetivo, então de volta à Importação o
+    // select mostra "Na origem". O Em trânsito continua no banco (o formulário não manda status sem mudança).
+    expect(texto($("#pf-status"))).toBe("Na origem");
+  });
+
+  it("processo com o status cru da Importação (resposta antiga, sem a conversão do servidor): o formulário converte sozinho", async () => {
+    await abrir({ ...processo({ compra: "nacional" }), status: "em_transito" });
+    expect(texto($("#pf-status"))).toBe("Em andamento");
+    await salvar();
+    expect(saida.unchanged).toBe(1);
+    await compra("Importação");
     expect(texto($("#pf-status"))).toBe("Em trânsito");
   });
 

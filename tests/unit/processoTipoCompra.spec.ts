@@ -212,17 +212,18 @@ describe("POST", () => {
   });
 
   it.each(TIPOS_COMPRA_PROCESSO)("compra %s: grava e devolve o mesmo valor", async (valor) => {
-    const criado = await post(corpoPost({ compra: valor }));
+    // O Nacional só nasce Em andamento ou Entregue (Em trânsito = 400; ver nacionalStatusServidor.spec.ts).
+    const criado = await post(corpoPost({ compra: valor, ...(valor === "nacional" ? { status: "elaboracao_fornecedores" } : {}) }));
     expect(fake.linhas(T)[0]!.compra).toBe(valor);
     expect(criado.compra).toBe(valor);
   });
 
   it("Nacional não exige nem apaga pasta ou PO (os campos continuam livres)", async () => {
-    const semNada = await post(corpoPost({ compra: "nacional" }));
+    const semNada = await post(corpoPost({ compra: "nacional", status: "elaboracao_fornecedores" }));
     expect(semNada.pasta).toBe("");
     expect(fake.linhas(T)[0]!.numero_po ?? null).toBeNull();
 
-    await post(corpoPost({ compra: "nacional", pasta: "2026 - 7", numeroPo: "PO26-10-0471" }));
+    await post(corpoPost({ compra: "nacional", status: "elaboracao_fornecedores", pasta: "2026 - 7", numeroPo: "PO26-10-0471" }));
     expect(fake.linhas(T)[1]).toMatchObject({ compra: "nacional", pasta: "2026 - 7", numero_po: "PO26-10-0471" });
   });
 });
