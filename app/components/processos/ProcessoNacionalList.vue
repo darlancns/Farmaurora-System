@@ -38,12 +38,13 @@ const emit = defineEmits<{
 
 const ordenados = computed<Processo[]>(() => ordenarListaNacional(props.processos));
 
-// Largura de cada coluna na linha larga (1000px+). O cabeçalho usa as MESMAS classes, para alinhar.
+// Largura de cada coluna na linha larga (1000px+). O cabeçalho usa as MESMAS classes, para alinhar. "Data da compra" é a
+// mais larga das datas porque o rótulo do cabeçalho (maiúsculas) é o mais comprido.
 const LARGURA_COLUNA: Record<ChaveColunaNacional, string> = {
-  consultor: "@[1000px]:w-[120px]",
+  consultor: "@[1000px]:w-[112px]",
   responsavel: "@[1000px]:w-[96px]",
   fornecedor: "@[1000px]:w-[130px]",
-  dataCompra: "@[1000px]:w-[92px]",
+  dataCompra: "@[1000px]:w-[104px]",
   previsao: "@[1000px]:w-[92px]",
   entrega: "@[1000px]:w-[92px]",
 };
@@ -120,7 +121,7 @@ function abrir(event: MouseEvent, processo: Processo): void {
           <span class="block min-w-0 flex-1">
             <span
               :id="`nacional-paciente-${processo.id}`"
-              class="line-clamp-2 block text-[14px] leading-snug font-semibold break-words text-ink @[1000px]:truncate @[1000px]:text-[13.5px] @[1000px]:font-medium"
+              class="line-clamp-2 text-[14px] leading-snug font-semibold break-words text-ink @[1000px]:block @[1000px]:truncate @[1000px]:text-[13.5px] @[1000px]:font-medium"
               >{{ processo.paciente }}</span
             >
             <span
