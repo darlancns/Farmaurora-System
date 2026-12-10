@@ -142,7 +142,9 @@ describe("ProcessoCanceladoList", () => {
     expect(texto("#cancelado-consultor-a")).toBe("Dani");
     expect(texto("#cancelado-responsavel-a")).toBe("Bruno");
     expect(texto("#cancelado-fornecedor-a")).toBe("Beldimed");
-    expect(texto("#cancelado-data-a")).toBe("Cancelado em 09/12");
+    expect(texto("#cancelado-data-a")).toBe("09/12");
+    expect($("#cancelado-data-a")!.getAttribute("title")).toBe("Cancelado em 09/12");
+    expect($("#cancelado-data-a")!.previousElementSibling!.textContent).toBe("Cancelado em");
     expect(texto("#cancelado-motivo-a")).toBe("Paciente desistiu");
   });
 
@@ -153,7 +155,7 @@ describe("ProcessoCanceladoList", () => {
     expect($("#cancelado-motivo-longo")!.className).toContain("truncate");
     expect($("#cancelado-motivo-sem")).toBeNull();
     // As outras informações da linha sem motivo seguem lá.
-    expect(texto("#cancelado-data-sem")).toBe("Cancelado em 09/12");
+    expect(texto("#cancelado-data-sem")).toBe("09/12");
   });
 
   it("etiqueta 'Cancelado' em todas; 'Compra nacional' só no Nacional", async () => {

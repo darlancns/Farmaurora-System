@@ -4,6 +4,7 @@ import { resumoMedicamentos } from "../../utils/processoFormatters";
 import {
   colunasCancelado,
   motivoDoCancelamento,
+  diaDoCancelamento,
   textoCanceladoEm,
   type ChaveColunaCancelado,
 } from "../../utils/processoCanceladoLista";
@@ -43,13 +44,13 @@ const emit = defineEmits<{
 
 // Largura de cada coluna na linha larga (1000px+). O cabeçalho usa as MESMAS classes, para alinhar.
 const LARGURA_COLUNA: Record<ChaveColunaCancelado | "canceladoEm", string> = {
-  pastaPo: "@[1000px]:w-[104px]",
-  consultor: "@[1000px]:w-[88px]",
-  responsavel: "@[1000px]:w-[80px]",
-  fornecedor: "@[1000px]:w-[88px]",
-  canceladoEm: "@[1000px]:w-[116px]",
+  pastaPo: "@[1000px]:w-[112px]",
+  consultor: "@[1000px]:w-[84px]",
+  responsavel: "@[1000px]:w-[92px]",
+  fornecedor: "@[1000px]:w-[84px]",
+  canceladoEm: "@[1000px]:w-[100px]",
 };
-const LARGURA_ETIQUETAS = "@[1000px]:w-[104px]";
+const LARGURA_ETIQUETAS = "@[1000px]:w-[112px]";
 const CABECALHO = [
   ...colunasCancelado({ pasta: "", consultor: "", fornecedor: "" }).map((c) => ({ chave: c.chave, rotulo: c.rotulo })),
   { chave: "canceladoEm" as const, rotulo: "Cancelado em" },
@@ -145,19 +146,19 @@ function abrir(event: MouseEvent, processo: Processo): void {
         >
           <span
             :id="`cancelado-etiqueta-${processo.id}`"
-            class="inline-block max-w-full truncate rounded-full bg-[#e0e7e5] px-2.5 py-1 text-[11px] leading-none font-semibold text-[#44585f]"
+            class="inline-block max-w-full truncate rounded-full bg-[#e0e7e5] px-2 py-1 text-[11px] leading-none font-semibold text-[#44585f]"
             >Cancelado</span
           >
           <span
             v-if="rotuloCompraNacional(processo)"
             :id="`cancelado-compra-${processo.id}`"
-            class="inline-block max-w-full truncate rounded-full bg-farm-blue-soft px-2.5 py-1 text-[11px] leading-none font-semibold text-accent-dark"
+            class="inline-block max-w-full truncate rounded-full bg-farm-blue-soft px-2 py-1 text-[11px] leading-none font-semibold text-accent-dark"
             >{{ rotuloCompraNacional(processo) }}</span
           >
         </span>
 
         <span
-          class="grid grid-cols-2 gap-x-3 gap-y-2 pl-[22px] @[520px]:grid-cols-3 @[760px]:grid-cols-5 @[1000px]:flex @[1000px]:shrink-0 @[1000px]:gap-3 @[1000px]:pl-0"
+          class="grid grid-cols-2 gap-x-3 gap-y-2 pl-[22px] @[520px]:grid-cols-3 @[760px]:grid-cols-5 @[1000px]:flex @[1000px]:shrink-0 @[1000px]:items-center @[1000px]:gap-3 @[1000px]:pl-0"
         >
           <span
             v-for="coluna in colunasCancelado(processo)"
@@ -170,18 +171,20 @@ function abrir(event: MouseEvent, processo: Processo): void {
             }}</span>
             <span
               :id="`cancelado-${coluna.chave}-${processo.id}`"
-              class="block truncate text-[12.5px] text-ink @[1000px]:text-[12px] @[1000px]:text-ink-soft"
-              :class="coluna.mono ? 'font-mono' : undefined"
+              class="block text-[12.5px] text-ink @[1000px]:text-[12px] @[1000px]:text-ink-soft"
+              :class="[coluna.mono ? 'font-mono' : undefined, coluna.chave === 'pastaPo' ? 'line-clamp-2 break-words' : 'truncate']"
               :title="coluna.valor"
               >{{ coluna.valor }}</span
             >
           </span>
+          <!-- "Cancelado em" + DD/MM (dia de Brasília): o rótulo some só da vista na linha larga (o cabeçalho já o traz) e o title lê a frase toda. -->
           <span class="block min-w-0 @[1000px]:shrink-0" :class="LARGURA_COLUNA.canceladoEm">
             <span class="block text-[10.5px] font-semibold tracking-wide text-ink-soft uppercase @[1000px]:sr-only">Cancelado em</span>
             <span
               :id="`cancelado-data-${processo.id}`"
+              :title="textoCanceladoEm(processo)"
               class="block truncate text-[12.5px] text-ink @[1000px]:text-[12px] @[1000px]:text-ink-soft"
-              >{{ textoCanceladoEm(processo) }}</span
+              >{{ diaDoCancelamento(processo) || "—" }}</span
             >
           </span>
         </span>

@@ -639,12 +639,14 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
         <!-- No Kanban não há abas: Entregue é uma coluna, com todos os entregues.
              Abaixo de lg as quatro abas dividem a largura em partes iguais e não cabem numa linha só (320 a 390px): o respiro
              lateral cai para 4px (nenhuma palavra é cortada; o número pode ir para a 2ª linha) e "Em andamento" vira
-             "Andamento" (o "Em" some só na tela; o texto do botão continua "Em andamento (N)"). No desktop, como sempre. -->
+             "Andamento" (o "Em" some só na tela; o texto do botão continua "Em andamento (N)"). Com 4 abas, "Cancelados" (a palavra mais larga)
+             só cabe a partir de ~372px de janela: abaixo disso a letra das abas cai para 12,5px e, abaixo de 340px, para 11,5px com respiro
+             de 2px. Nenhuma palavra é cortada. No desktop, como sempre. -->
         <div v-if="!mostrarKanban" class="mb-3.5 flex gap-0 border-b border-hairline lg:gap-1">
           <button
             id="tab-andamento"
             type="button"
-            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
+            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-[371px]:text-[12.5px] max-[339px]:px-0.5 max-[339px]:text-[11.5px] max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
             :class="activeTab === 'andamento' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
             @click="activeTab = 'andamento'"
           >
@@ -653,7 +655,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
           <button
             id="tab-entregues"
             type="button"
-            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
+            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-[371px]:text-[12.5px] max-[339px]:px-0.5 max-[339px]:text-[11.5px] max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
             :class="activeTab === 'entregues' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
             @click="activeTab = 'entregues'"
           >
@@ -664,7 +666,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
           <button
             id="tab-cancelados"
             type="button"
-            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
+            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-[371px]:text-[12.5px] max-[339px]:px-0.5 max-[339px]:text-[11.5px] max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
             :class="activeTab === 'cancelados' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
             @click="activeTab = 'cancelados'"
           >
@@ -675,7 +677,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
           <button
             id="tab-nacional"
             type="button"
-            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
+            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-[371px]:text-[12.5px] max-[339px]:px-0.5 max-[339px]:text-[11.5px] max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
             :class="activeTab === 'nacional' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
             @click="activeTab = 'nacional'"
           >

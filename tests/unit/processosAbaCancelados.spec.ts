@@ -242,10 +242,11 @@ describe("aba Cancelados: só na Lista, entre Entregues e Nacional, com contador
   it("a linha mostra 'Cancelado em DD/MM', o motivo e nada de motivo quando não há", async () => {
     await montarPagina();
     await clicar("#tab-cancelados");
-    expect(texto("#cancelado-data-c1")).toBe("Cancelado em 05/12");
+    expect(texto("#cancelado-data-c1")).toBe("05/12");
+    expect($("#cancelado-data-c1")!.getAttribute("title")).toBe("Cancelado em 05/12");
     expect(texto("#cancelado-motivo-c1")).toBe("Paciente desistiu do tratamento");
     expect($("#cancelado-motivo-c2")).toBeNull();
-    expect(texto("#cancelado-data-c2")).toBe("Cancelado em 09/12");
+    expect(texto("#cancelado-data-c2")).toBe("09/12");
   });
 
   it("a linha é somente leitura: sem Editar nem Excluir; cada linha tem data-linha-processo e btn-linha-processo-<id>", async () => {
