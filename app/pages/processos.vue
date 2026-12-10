@@ -9,8 +9,10 @@ import type {
   StatusProcesso,
 } from "#shared/types/processo";
 import { useAberturaPorBusca } from "../composables/useAberturaPorBusca";
+import { useCancelarProcesso } from "../composables/useCancelarProcesso";
 import { useConflitoEdicaoProcesso } from "../composables/useConflitoEdicaoProcesso";
 import { useCriarProcesso } from "../composables/useCriarProcesso";
+import { useFilaDocumentos } from "../composables/useFilaDocumentos";
 import { useProcessos } from "../composables/useProcessos";
 import { useAuth } from "../composables/useAuth";
 import { useMoverProcesso } from "../composables/useMoverProcesso";
@@ -35,7 +37,7 @@ import {
   type FiltroMandado,
 } from "../utils/processoListas";
 import { contarProcessosPorPasta } from "../utils/remessaNaLinha";
-import { ehCancelado } from "#shared/utils/cancelamento";
+import { ehCancelado, ERRO_CANCELADO_EDITAR } from "#shared/utils/cancelamento";
 import { ehNacional } from "#shared/utils/compraNacional";
 import {
   DESTAQUE_PROCESSO_MS,
@@ -64,6 +66,8 @@ import ProcessoNacionalList from "../components/processos/ProcessoNacionalList.v
 import ProcessoFiltrosSheet from "../components/processos/ProcessoFiltrosSheet.vue";
 import ProcessoFormModal from "../components/processos/ProcessoFormModal.vue";
 import ProcessoEntregaModal from "../components/processos/ProcessoEntregaModal.vue";
+import ProcessoCancelarModal from "../components/processos/ProcessoCancelarModal.vue";
+import ProcessoReativarModal from "../components/processos/ProcessoReativarModal.vue";
 
 const {
   processos,
@@ -72,6 +76,8 @@ const {
   patchProcesso,
   removeProcesso,
   moverProcesso,
+  cancelarProcesso,
+  reativarProcesso,
   recarregarProcesso,
 } = useProcessos();
 const route = useRoute();
@@ -383,6 +389,11 @@ function openCreateForm(): void {
 
 function openEditForm(processo: Processo): void {
   if (!canWriteProcessos.value) return;
+  // Cancelado é somente leitura: nenhum caminho abre o formulário dele (o botão Editar nem existe na barra). Só reativando.
+  if (ehCancelado(processos.value.find((p) => p.id === processo.id) ?? processo)) {
+    showToast(ERRO_CANCELADO_EDITAR);
+    return;
+  }
   limparConflitoEdicao();
   editingProcesso.value = processo;
   showFormModal.value = true;
@@ -422,6 +433,30 @@ const {
   obter: (id) => processos.value.find((p) => p.id === id),
   mover: moverProcesso,
   recarregar: recarregarProcesso,
+  toast: (texto) => showToast(texto),
+});
+
+// ── Cancelar e reativar (só pela barra lateral) ───────────────────────────────────────────────────────
+// Fluxo único (useCancelarProcesso): confirmação → POST /cancelar ou /reativar com a versão → o store recebe o processo novo (a barra
+// segue aberta, agora no estado novo). Não há outro caminho: nem arrastar, nem o formulário, nem o Status.
+const filaDeDocumentos = useFilaDocumentos();
+const {
+  pedido: pedidoCancelamento,
+  enviando: enviandoCancelamento,
+  erro: erroCancelamento,
+  anuncio: anuncioCancelamento,
+  abrirCancelar,
+  abrirReativar,
+  fechar: fecharCancelamento,
+  cancelar: cancelarProcessoConfirmado,
+  reativar: reativarProcessoConfirmado,
+} = useCancelarProcesso({
+  podeEditar: () => canWriteProcessos.value,
+  obter: (id) => processos.value.find((p) => p.id === id),
+  cancelar: cancelarProcesso,
+  reativar: reativarProcesso,
+  recarregar: recarregarProcesso,
+  cancelarEnvios: (id) => filaDeDocumentos.cancelarEnviosDoProcesso(id),
   toast: (texto) => showToast(texto),
 });
 
@@ -497,6 +532,11 @@ async function handleDelete(id: string): Promise<void> {
 
 async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<void> {
   if (!canWriteProcessos.value) return;
+  // Cancelado é somente leitura: nenhuma alteração parte da lista (o servidor também recusa com 409).
+  if (ehCancelado(processos.value.find((p) => p.id === id))) {
+    showToast(ERRO_CANCELADO_EDITAR);
+    return;
+  }
   try {
     await patchProcesso(id, patch);
   } catch (e) {
@@ -748,6 +788,8 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       @edit="openEditForm"
       @delete="handleDelete"
       @mover="pedirMover"
+      @cancelar="abrirCancelar"
+      @reativar="abrirReativar"
     />
 
     <!-- Destino Entregue (arrastar e menu): o modal "Confirme a data de entrega" NO LUGAR do ConfirmDialog. Só "Confirmar
@@ -774,6 +816,28 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
     />
     <!-- Resultado da mudança de coluna para leitor de tela. -->
     <p id="kanban-anuncio" class="sr-only" aria-live="polite" role="status">{{ anuncioMover }}</p>
+
+    <!-- Cancelar e reativar o processo (botões do rodapé da barra lateral): BaseModal z-900, por cima da barra. -->
+    <ProcessoCancelarModal
+      v-if="pedidoCancelamento?.tipo === 'cancelar'"
+      :key="pedidoCancelamento.processo.id"
+      :paciente="pedidoCancelamento.processo.paciente"
+      :numero-po="pedidoCancelamento.processo.numeroPo"
+      :enviando="enviandoCancelamento"
+      :erro="erroCancelamento"
+      @confirm="(motivo) => cancelarProcessoConfirmado(pedidoCancelamento!.processo, motivo)"
+      @close="fecharCancelamento"
+    />
+    <ProcessoReativarModal
+      v-else-if="pedidoCancelamento?.tipo === 'reativar'"
+      :key="pedidoCancelamento.processo.id"
+      :processo="pedidoCancelamento.processo"
+      :enviando="enviandoCancelamento"
+      :erro="erroCancelamento"
+      @confirm="reativarProcessoConfirmado(pedidoCancelamento!.processo)"
+      @close="fecharCancelamento"
+    />
+    <p id="cancelamento-anuncio" class="sr-only" aria-live="polite" role="status">{{ anuncioCancelamento }}</p>
 
     <ProcessoFiltrosSheet
       v-if="showFiltros"

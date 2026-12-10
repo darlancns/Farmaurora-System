@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { ehCancelado, erroPodeCancelar } from "#shared/utils/cancelamento";
 import { useEscapeToClose } from "../../composables/useEscapeToClose";
 import { metaDoStatusDoProcesso } from "../../utils/processoStatus";
+import { blocoCanceladoPainel } from "../../utils/processoCanceladoPainel";
 import ProcessoMoverMenu from "./ProcessoMoverMenu.vue";
 import { useLockBodyScroll } from "../../composables/useLockBodyScroll";
 import { BOTAO_ICONE_CLASS } from "../../utils/botaoIcone";
@@ -43,7 +45,8 @@ const props = withDefaults(
     // A mudança de coluna deste processo está gravando (o menu some e aparece "Movendo…").
     movendo?: boolean;
     // Somente leitura (consultor e conta só-leitura; a mesma regra das listas, !canWrite("processos")): sem Mover,
-    // Editar, "Excluir processo" nem adicionar/editar/excluir atualizações. Quem barra a escrita de fato é o servidor.
+    // Editar, "Cancelar/Reativar/Excluir processo" nem adicionar/editar/excluir atualizações. Quem barra a escrita de fato é o servidor.
+    // Um processo CANCELADO também é somente leitura (mesmo para quem escreve): só sobram "Reativar processo" e "Excluir processo".
     readonly?: boolean;
   }>(),
   { contagemPasta: () => new Map(), movendo: false, readonly: false },
@@ -55,10 +58,21 @@ const emit = defineEmits<{
   delete: [id: string];
   // "Mover para…": só pede; a página confirma e grava (o mesmo fluxo do arrastar).
   mover: [processo: Processo, para: StatusProcesso];
+  // "Cancelar processo" / "Reativar processo": só pedem; a página abre a confirmação e grava (useCancelarProcesso).
+  cancelar: [processo: Processo];
+  reativar: [processo: Processo];
 }>();
 
 // Rótulo e cor do status (compra Nacional: o status efetivo, "Em andamento" ou "Entregue"). Ver metaDoStatusDoProcesso.
 const statusMeta = computed(() => metaDoStatusDoProcesso(props.processo));
+// Cancelado: a barra vira somente leitura para todos (sem Editar, "Mover para…" nem escrita nas Atualizações e nos Documentos) e, no lugar
+// da etiqueta de status, mostra o bloco "Cancelado em DD/MM". Quem escreve ainda tem "Reativar processo" e "Excluir processo".
+const cancelado = computed(() => ehCancelado(props.processo));
+const bloqueCancelado = computed(() => (cancelado.value ? blocoCanceladoPainel(props.processo) : null));
+const somenteLeitura = computed(() => props.readonly || cancelado.value);
+// "Cancelar processo": só quem escreve e só se a regra do servidor aceita (o Entregue, de Importação ou Nacional, e o já cancelado não).
+const podeCancelar = computed(() => !props.readonly && erroPodeCancelar(props.processo) === null);
+const podeReativar = computed(() => !props.readonly && cancelado.value);
 
 const painelRef = ref<HTMLElement | null>(null);
 const showDeleteConfirm = ref(false);
@@ -202,7 +216,7 @@ function confirmDelete(): void {
 const BOTAO_ICONE = `pointer-events-auto ${BOTAO_ICONE_CLASS}`;
 // Espaço que os ícones ocupam à direita mais 8px de respiro: o texto da mesma linha não passa por baixo deles. São 3
 // (3×44 + 2×8 abaixo de lg; 3×36 + 2×8 em lg+); em somente leitura fica só o Fechar (44 abaixo de lg; 36 em lg+).
-const reservaIcones = computed(() => (props.readonly ? "pr-[52px] lg:pr-[44px]" : "pr-[156px] lg:pr-[132px]"));
+const reservaIcones = computed(() => (somenteLeitura.value ? "pr-[52px] lg:pr-[44px]" : "pr-[156px] lg:pr-[132px]"));
 
 function caminhos(chave: ChaveIconePainel): string[] {
   return ICONES_PROCESSO[chave];
@@ -243,9 +257,9 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
            botões) o recebem de volta (`[&>*]:pointer-events-auto`). -->
       <div id="painel-acoes" class="pointer-events-none sticky top-0 z-20 h-0 shrink-0">
         <div class="flex items-start justify-end gap-2 px-4 pt-[18px] sm:px-6 [&>*]:pointer-events-auto">
-          <ProcessoMoverMenu v-if="!readonly" :processo="processo" :movendo="movendo" @mover="(para) => emit('mover', processo, para)" />
+          <ProcessoMoverMenu v-if="!somenteLeitura" :processo="processo" :movendo="movendo" @mover="(para) => emit('mover', processo, para)" />
           <button
-            v-if="!readonly"
+            v-if="!somenteLeitura"
             id="btn-painel-editar"
             type="button"
             title="Editar processo"
@@ -338,11 +352,24 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
             </ul>
           </div>
           <span
+            v-if="!cancelado"
             id="painel-status"
             class="-mb-[3px] flex-none rounded-full px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
             :class="statusMeta.badgeClass"
             >{{ statusMeta.label }}</span
           >
+        </div>
+        <!-- Cancelado: no lugar da etiqueta de status, o bloco com a data (Brasília), quem cancelou e o motivo (só se existirem) e o status a
+             que o processo volta ao ser reativado. Cinza neutro do projeto (texto #44585f, 7:1). -->
+        <div
+          v-if="bloqueCancelado"
+          id="painel-cancelado"
+          class="mt-3 rounded-[8px] border border-[#e0e7e5] bg-[#f6f8f8] px-3 py-2.5 text-[13px] leading-snug text-[#44585f]"
+        >
+          <p id="painel-cancelado-titulo" class="font-semibold text-ink">{{ bloqueCancelado.titulo }}</p>
+          <p v-if="bloqueCancelado.por" id="painel-cancelado-por" class="mt-0.5 break-words">{{ bloqueCancelado.por }}</p>
+          <p v-if="bloqueCancelado.motivo" id="painel-cancelado-motivo" class="mt-0.5 break-words">{{ bloqueCancelado.motivo }}</p>
+          <p id="painel-cancelado-estava-em" class="mt-0.5 break-words">{{ bloqueCancelado.estavaEm }}</p>
         </div>
       </header>
 
@@ -433,17 +460,45 @@ const TITULO_SECAO = `mb-2.5 ${TITULO_SECAO_BASE} text-ink-soft`;
       <!-- 8. Atualizações: o componente de sempre (adicionar/editar/excluir com versão), lendo o processo do store, na variante
            "painel" (pílula da data ou "obs.", só os ícones de editar e excluir). -->
       <section id="painel-bloco-atualizacoes" :class="SECAO">
-        <ProcessoAtualizacoes :processo="processo" :readonly="readonly" variante="painel" />
+        <ProcessoAtualizacoes :processo="processo" :readonly="somenteLeitura" variante="painel" />
       </section>
 
       <!-- 9. Documentos: lista ou grade, anexar (botão e arrastar), abrir, baixar e apagar. Quem não pode editar só vê e baixa, e a seção só
            existe se houver documentos. A seção cuida da própria divisória (é um único elemento, ou nenhum). Os envios seguem se a barra
            fechar (fila de módulo). -->
-      <ProcessoDocumentos :class="SECAO" :processo-id="processo.id" :readonly="readonly" @resumo="quantidadeDocumentos = $event" />
+      <ProcessoDocumentos :class="SECAO" :processo-id="processo.id" :readonly="somenteLeitura" @resumo="quantidadeDocumentos = $event" />
 
       <!-- 10. Excluir processo: canto direito, com a MESMA confirmação da lixeira da Lista. É a última seção (não existe em
            somente leitura). -->
-      <footer v-if="!readonly" id="painel-bloco-rodape" :class="SECAO" class="flex justify-end">
+      <footer v-if="!readonly" id="painel-bloco-rodape" :class="SECAO" class="flex flex-wrap justify-end gap-2">
+        <!-- Cancelar processo: neutro (cinza do projeto, sem o vermelho do Excluir), mesmo tamanho e peso do Excluir. Só para quem escreve e
+             só se o processo pode ser cancelado (não o Entregue). Fica desabilitado enquanto a mudança de coluna está gravando. -->
+        <button
+          v-if="podeCancelar"
+          id="btn-painel-cancelar"
+          type="button"
+          :disabled="movendo"
+          class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-paper-raised px-3.5 text-[12.5px] font-semibold text-[#44585f] transition-colors hover:bg-[#f6f8f8] disabled:cursor-not-allowed disabled:opacity-60 lg:min-h-9"
+          @click="emit('cancelar', processo)"
+        >
+          <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-for="(d, i) in caminhos('cancelar')" :key="i" :d="d" />
+          </svg>
+          Cancelar processo
+        </button>
+        <!-- Reativar processo: o botão principal do processo cancelado. -->
+        <button
+          v-if="podeReativar"
+          id="btn-painel-reativar"
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent-dark bg-accent-dark px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:opacity-90 lg:min-h-9"
+          @click="emit('reativar', processo)"
+        >
+          <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path v-for="(d, i) in caminhos('reativar')" :key="i" :d="d" />
+          </svg>
+          Reativar processo
+        </button>
         <button
           id="btn-painel-excluir"
           type="button"

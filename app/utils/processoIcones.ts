@@ -15,6 +15,8 @@ export type ChaveIconePainel =
   | "fechar"
   | "alerta"
   | "lixeira"
+  | "cancelar"
+  | "reativar"
   | "clipe"
   | "lista"
   | "grade"
@@ -73,6 +75,9 @@ const ICONES_SO_PAINEL: Record<Exclude<ChaveIconePainel, ChaveIconeCard>, string
   fechar: ["M18 6 6 18", "m6 6 12 12"],
   alerta: ["m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01"],
   lixeira: ["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
+  // Cancelar e reativar o processo (lucide: ban e rotate-ccw; o círculo do ban virou arco).
+  cancelar: ["M22 12A10 10 0 1 1 2 12a10 10 0 0 1 20 0Z", "m4.9 4.9 14.2 14.2"],
+  reativar: ["M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5"],
   // Documentos do processo (estilo lucide): clipe, lista, grade, check, olho, download, upload e pasta. O círculo da pupila virou arco.
   clipe: ["m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"],
   lista: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
