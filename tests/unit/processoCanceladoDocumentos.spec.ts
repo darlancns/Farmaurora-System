@@ -128,7 +128,7 @@ function semearDoc(parcial: Partial<Doc> = {}): Doc {
     excluido_por_nome: null,
     ...parcial,
   };
-  fake.semear(TABELA, [doc]);
+  fake.semear(TABELA, [doc as unknown as Record<string, unknown>]);
   storage.objetos.set(`${DOCUMENTOS_BUCKET}/${doc.caminho}`, { tamanho: doc.tamanho, contentType: doc.tipo_mime, metadata: {} });
   return doc;
 }
