@@ -35,6 +35,7 @@ import { normalizarNumeroPo } from "../../../shared/utils/numeroPo";
 import { assertPodeResolverMandado, patchTocaAlertaMandado } from "../../utils/processoMandadoAuth";
 import { aplicarEntregaNoPatch } from "../../utils/processoEntrega";
 import { avisarConsultorDeItensNovos } from "../../utils/notificacoesProcesso";
+import { ehCancelado, ERRO_CANCELADO_EDITAR } from "../../../shared/utils/cancelamento";
 import { erroDoConsultorEnviado } from "../../utils/consultoresCadastro";
 import type { AuthUser } from "../../../shared/types/auth";
 import type { Processo, ProcessoPatchDTO } from "../../../shared/types/processo";
@@ -98,6 +99,10 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     if (armazenado === undefined) armazenado = await getProcesso(id!);
     if (!armazenado) {
       throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
+    }
+    // Cancelado é somente leitura (só reativar). Toda gravação abaixo leva a mesma guarda na condição do UPDATE (processosStore).
+    if (ehCancelado(armazenado)) {
+      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
     }
     return armazenado;
   }
@@ -211,6 +216,8 @@ export default defineEventHandler(async (event): Promise<Processo> => {
   delete (patch as Record<string, unknown>).statusOutro;
   // `statusDesde` (ordem do Kanban) é do gatilho do banco: um valor vindo do cliente é ignorado.
   delete (patch as Record<string, unknown>).statusDesde;
+  // `cancelamento` (o app devolve o processo inteiro) só muda por /cancelar e /reativar: um valor vindo do corpo é ignorado, nunca gravado.
+  delete (patch as Record<string, unknown>).cancelamento;
 
   // Aviso ao consultor: só quando o patch mexe em pendências/atualizações. Lê a linha ANTES de gravar (a de
   // depois vem da gravação) para saber o que é novo. Se essa leitura falhar, a gravação segue sem aviso.
@@ -248,6 +255,9 @@ export default defineEventHandler(async (event): Promise<Processo> => {
         if (resultado.tipo === "nao_encontrado") {
           throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
         }
+        if (resultado.tipo === "cancelado") {
+          throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+        }
         if (resultado.tipo === "versao_desatualizada") {
           throw createError({
             statusCode: 409,
@@ -282,6 +292,9 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     const resultado = await patchProcessoVersionado(id, patch, versao, { parcial: parcial === true });
     if (resultado.tipo === "nao_encontrado") {
       throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
+    }
+    if (resultado.tipo === "cancelado") {
+      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
     }
     if (resultado.tipo === "versao_desatualizada") {
       throw createError({

@@ -1,7 +1,8 @@
 import { createError } from "h3";
-import type { NewProcessoDTO, Processo, ProcessoPatchDTO } from "../../shared/types/processo";
+import type { AtualizacaoProcesso, NewProcessoDTO, Processo, ProcessoPatchDTO } from "../../shared/types/processo";
 import { MENSAGEM_PROCESSO_JA_CRIADO } from "../../shared/utils/idNovoProcesso";
 import { NUMERO_REMESSA_PADRAO, normalizarNumeroRemessa } from "../../shared/utils/numeroRemessa";
+import { ehCancelado, ERRO_CANCELADO_EDITAR, erroPodeCancelar, erroPodeReativar } from "../../shared/utils/cancelamento";
 import { createSupabaseAdminClient } from "./supabaseServerClient";
 import { erro, randomId } from "./storeKit";
 import { colunasDeDTO, montarProcesso, type FollowUpRow } from "./processoMappers";
@@ -19,6 +20,10 @@ import { colunasDeDTO, montarProcesso, type FollowUpRow } from "./processoMapper
  * atômico por natureza. `patchProcesso` é seletivo por campo: só toca as
  * colunas cujas chaves estão presentes no `patch` (mesma semântica do antigo
  * merge raso `{ ...existing, ...patch }`).
+ *
+ * CANCELADO é somente leitura: toda gravação de edição daqui leva `cancelado_em IS NULL` na MESMA condição do UPDATE (um cancelamento
+ * simultâneo não escapa) e, se nenhuma linha foi gravada, a releitura responde "cancelado". Só gravarCancelamentoProcesso e
+ * gravarReativacaoProcesso escrevem as 3 colunas do cancelamento (e nunca o status); deleteProcesso segue sem a guarda.
  */
 
 const TABELA = "follow_up";
@@ -76,8 +81,9 @@ export async function createProcesso(input: NewProcessoDTO): Promise<Processo> {
     statusOutro: _statusOutroLegado,
     codigoRastreio: _rastreioLegado,
     ordem: _ordemLegada,
+    cancelamento: _cancelamentoDoCliente,
     ...resto
-  } = input as NewProcessoDTO & { statusOutro?: unknown; codigoRastreio?: unknown; ordem?: unknown };
+  } = input as NewProcessoDTO & { statusOutro?: unknown; codigoRastreio?: unknown; ordem?: unknown; cancelamento?: unknown };
   const numeroRemessa = normalizarNumeroRemessa(input.numeroRemessa) ?? NUMERO_REMESSA_PADRAO;
   // statusDesde = now: é o que o gatilho grava no INSERT (created_at). Depois de `...resto`, para um valor vindo do corpo
   // nunca aparecer na resposta.
@@ -97,17 +103,24 @@ export async function patchProcesso(
     .from(TABELA)
     .update({ ...colunasDeDTO(patch, opcoes), updated_at: new Date().toISOString() })
     .eq("id", id)
+    .is("cancelado_em", null)
     .select("*");
   if (error) throw erro("atualizar processo", error);
 
   const row = (data ?? [])[0] as FollowUpRow | undefined;
-  return row ? montarProcesso(row) : null;
+  if (row) return montarProcesso(row);
+
+  // Nenhuma linha: não existe (null → 404) ou está cancelada (somente leitura: 409).
+  const existente = await getProcesso(id);
+  if (existente && ehCancelado(existente)) throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+  return null;
 }
 
 export type ResultadoPatchVersionado =
   | { tipo: "ok"; processo: Processo }
   | { tipo: "nao_encontrado" }
-  | { tipo: "versao_desatualizada" };
+  | { tipo: "versao_desatualizada" }
+  | { tipo: "cancelado" }; // somente leitura: nada foi gravado
 
 // Garante que o novo updated_at é sempre MAIOR que a versão anterior (o relógio do servidor pode cair
 // no mesmo milissegundo da gravação anterior, e a versão guardada pelo banco tem microssegundos).
@@ -138,13 +151,17 @@ export async function patchProcessoVersionado(
     .update({ ...colunasDeDTO(patch, opcoes), updated_at: proximoUpdatedAt(versao) })
     .eq("id", id)
     .eq("updated_at", versao)
+    .is("cancelado_em", null)
     .select("*");
   if (error) throw erro("atualizar processo", error);
 
   const row = (data ?? [])[0] as FollowUpRow | undefined;
   if (row) return { tipo: "ok", processo: montarProcesso(row) };
 
-  return (await getProcesso(id)) ? { tipo: "versao_desatualizada" } : { tipo: "nao_encontrado" };
+  // Cancelado vence a versão: quem cancelou também mudou o updated_at, e "está cancelado" é a resposta que ajuda.
+  const existente = await getProcesso(id);
+  if (!existente) return { tipo: "nao_encontrado" };
+  return ehCancelado(existente) ? { tipo: "cancelado" } : { tipo: "versao_desatualizada" };
 }
 
 export type ResultadoPatchComLeitura = ResultadoPatchVersionado | { tipo: "conflito" };
@@ -165,12 +182,14 @@ export async function patchProcessoComLeitura(
   for (let tentativa = 0; tentativa < TENTATIVAS_PATCH_COM_LEITURA; tentativa++) {
     const lido = await getProcesso(id);
     if (!lido) return { tipo: "nao_encontrado" };
+    if (ehCancelado(lido)) return { tipo: "cancelado" };
 
     const { data, error } = await db
       .from(TABELA)
       .update({ ...colunasDeDTO(montar(lido), opcoes), updated_at: proximoUpdatedAt(lido.updatedAt) })
       .eq("id", id)
       .eq("updated_at", lido.updatedAt)
+      .is("cancelado_em", null)
       .select("*");
     if (error) throw erro("atualizar processo", error);
 
@@ -185,6 +204,7 @@ export type ResultadoChegada =
   | { tipo: "ok"; processo: Processo }
   | { tipo: "nao_encontrado" }
   | { tipo: "status_mudou" } // já não está em_transito (alguém respondeu/alterou antes)
+  | { tipo: "cancelado" } // somente leitura: nada foi gravado
   | { tipo: "conflito" }; // o processo mudou de outro jeito a cada tentativa (improvável)
 
 // Quantas vezes relê e tenta de novo quando só o updated_at mudou entre a leitura e a gravação.
@@ -205,6 +225,7 @@ export async function gravarChegadaProcesso(
   for (let tentativa = 0; tentativa < TENTATIVAS_CHEGADA; tentativa++) {
     const atual = await getProcesso(id);
     if (!atual) return { tipo: "nao_encontrado" };
+    if (ehCancelado(atual)) return { tipo: "cancelado" };
     if (atual.status !== "em_transito") return { tipo: "status_mudou" };
 
     const { data, error } = await db
@@ -216,6 +237,7 @@ export async function gravarChegadaProcesso(
       .eq("id", id)
       .eq("status", "em_transito")
       .eq("updated_at", atual.updatedAt)
+      .is("cancelado_em", null)
       .select("*");
     if (error) throw erro("registrar resposta de chegada", error);
 
@@ -229,7 +251,8 @@ export async function gravarChegadaProcesso(
 export type ResultadoCienciaAnvisa =
   | { tipo: "ok"; processo: Processo }
   | { tipo: "nao_encontrado" }
-  | { tipo: "prazo_mudou" }; // o prazo_anvisa da linha já não é o que a pessoa viu
+  | { tipo: "prazo_mudou" } // o prazo_anvisa da linha já não é o que a pessoa viu
+  | { tipo: "cancelado" }; // somente leitura: nada foi gravado
 
 // "Ciente" no aviso "Prazo limite pra Manifestação da ANVISA": UM UPDATE ... SET alerta_anvisa_ciente_prazo = <prazo>
 // WHERE id = ? AND prazo_anvisa = <prazo> — atômico: se o prazo mudou no meio, nada é gravado (a ciência nunca vale
@@ -243,12 +266,103 @@ export async function gravarCienciaPrazoAnvisa(id: string, prazo: string): Promi
     .update({ alerta_anvisa_ciente_prazo: prazo })
     .eq("id", id)
     .eq("prazo_anvisa", prazo)
+    .is("cancelado_em", null)
     .select("*");
   if (error) throw erro("registrar ciência do prazo da ANVISA", error);
 
   const row = (data ?? [])[0] as FollowUpRow | undefined;
   if (row) return { tipo: "ok", processo: montarProcesso(row) };
-  return (await getProcesso(id)) ? { tipo: "prazo_mudou" } : { tipo: "nao_encontrado" };
+  const existente = await getProcesso(id);
+  if (!existente) return { tipo: "nao_encontrado" };
+  return ehCancelado(existente) ? { tipo: "cancelado" } : { tipo: "prazo_mudou" };
+}
+
+export type ResultadoCancelamento =
+  | { tipo: "ok"; processo: Processo }
+  | { tipo: "nao_encontrado" }
+  | { tipo: "recusado"; erro: string } // a regra recusou (já cancelado, entregue, não cancelado): 409 com esta mensagem
+  | { tipo: "versao_desatualizada" };
+
+// Qual resposta dar quando o UPDATE condicional não gravou nenhuma linha: não existe (404), a regra recusa (409 com a mensagem dela) ou
+// só a versão mudou (409 de versão). A regra vem ANTES da versão: quem cancelou (ou reativou) também mudou o updated_at, e "já está
+// cancelado" ajuda mais do que "foi alterado por outra pessoa" (ex.: duplo clique em Cancelar).
+async function motivoDoUpdateVazio(
+  id: string,
+  regra: (existente: Processo) => string | null,
+): Promise<Exclude<ResultadoCancelamento, { tipo: "ok" }>> {
+  const existente = await getProcesso(id);
+  if (!existente) return { tipo: "nao_encontrado" };
+  const erroDaRegra = regra(existente);
+  return erroDaRegra ? { tipo: "recusado", erro: erroDaRegra } : { tipo: "versao_desatualizada" };
+}
+
+/** O que o cancelamento grava, e NADA além disto: as 3 colunas e a lista de Atualizações (mais o updated_at, pela versão). Nunca o status. */
+export interface DadosDoCancelamento {
+  /** Instante do cancelamento (ISO). */
+  em: string;
+  motivo: string | null;
+  por: string | null;
+  /** A lista de Atualizações lida na MESMA versão, já com a linha nova. */
+  atualizacoes: AtualizacaoProcesso[];
+}
+
+// Cancelar: UM UPDATE ... WHERE id = ? AND updated_at = <versão> AND cancelado_em IS NULL AND status <> 'entregue' — sem janela de corrida
+// (dois cancelamentos, ou um cancelamento e uma edição, nunca passam juntos). Não grava status nem status_desde.
+export async function gravarCancelamentoProcesso(
+  id: string,
+  versao: string,
+  dados: DadosDoCancelamento,
+): Promise<ResultadoCancelamento> {
+  const db = createSupabaseAdminClient();
+
+  const { data, error } = await db
+    .from(TABELA)
+    .update({
+      cancelado_em: dados.em,
+      motivo_cancelamento: dados.motivo,
+      cancelado_por: dados.por,
+      atualizacoes: dados.atualizacoes,
+      updated_at: proximoUpdatedAt(versao),
+    })
+    .eq("id", id)
+    .eq("updated_at", versao)
+    .is("cancelado_em", null)
+    .neq("status", "entregue")
+    .select("*");
+  if (error) throw erro("cancelar processo", error);
+
+  const row = (data ?? [])[0] as FollowUpRow | undefined;
+  if (row) return { tipo: "ok", processo: montarProcesso(row) };
+  return motivoDoUpdateVazio(id, erroPodeCancelar);
+}
+
+// Reativar: UM UPDATE ... WHERE id = ? AND updated_at = <versão> AND cancelado_em IS NOT NULL que ZERA as três colunas juntas (a CHECK do
+// banco exige) e acrescenta a linha da reativação. O status continua o que estava: nada de status aqui.
+export async function gravarReativacaoProcesso(
+  id: string,
+  versao: string,
+  atualizacoes: AtualizacaoProcesso[],
+): Promise<ResultadoCancelamento> {
+  const db = createSupabaseAdminClient();
+
+  const { data, error } = await db
+    .from(TABELA)
+    .update({
+      cancelado_em: null,
+      motivo_cancelamento: null,
+      cancelado_por: null,
+      atualizacoes,
+      updated_at: proximoUpdatedAt(versao),
+    })
+    .eq("id", id)
+    .eq("updated_at", versao)
+    .not("cancelado_em", "is", null)
+    .select("*");
+  if (error) throw erro("reativar processo", error);
+
+  const row = (data ?? [])[0] as FollowUpRow | undefined;
+  if (row) return { tipo: "ok", processo: montarProcesso(row) };
+  return motivoDoUpdateVazio(id, erroPodeReativar);
 }
 
 export async function deleteProcesso(id: string): Promise<boolean> {

@@ -1,5 +1,6 @@
 import { createError, getRouterParam, type H3Event } from "h3";
 import { getProcesso } from "./processosStore";
+import { ehCancelado } from "../../shared/utils/cancelamento";
 import { processoVisivelParaUsuario } from "./processoEscopo";
 import { idDeDocumentoValido, idDeProcessoValido } from "../../shared/utils/processoDocumentos";
 import { isRowScopedToOwnConsultor } from "../../shared/utils/rbac";
@@ -58,4 +59,19 @@ export async function exigirProcessoVisivel(processoId: string, user: AuthUser):
     throw createError({ statusCode: 404, statusMessage: MENSAGEM_PROCESSO_NAO_ENCONTRADO });
   }
   return processo;
+}
+
+/**
+ * Cancelado é somente leitura: ENVIAR (preparar e confirmar) e APAGAR documento recusam com 409 e `mensagem`. Listar e baixar seguem
+ * valendo (exigirLeituraDocumentos não passa por aqui). Um envio que estava em andamento e confirma depois do cancelamento é recusado:
+ * o registro fica pendente (o órfão conhecido, que sai junto com o processo).
+ */
+export function exigirProcessoNaoCancelado(processo: Pick<Processo, "cancelamento">, mensagem: string): void {
+  if (ehCancelado(processo)) throw createError({ statusCode: 409, statusMessage: mensagem });
+}
+
+/** A mesma regra com uma leitura NOVA, imediatamente antes de gravar (o Storage pode ter demorado desde a primeira conferência). */
+export async function exigirProcessoNaoCanceladoAgora(processoId: string, mensagem: string): Promise<void> {
+  const processo = await getProcesso(processoId);
+  if (processo) exigirProcessoNaoCancelado(processo, mensagem);
 }

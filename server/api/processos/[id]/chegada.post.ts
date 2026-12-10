@@ -3,6 +3,7 @@ import { getProcesso, gravarChegadaProcesso } from "../../../utils/processosStor
 import { lerPedidoChegada } from "../../../utils/chegadaValidation";
 import { avisarConsultorDeItensNovos } from "../../../utils/notificacoesProcesso";
 import { LIMITE_ATUALIZACOES_POR_PROCESSO } from "../../../../shared/constants/processos";
+import { ehCancelado, ERRO_CANCELADO_RESPONDER } from "../../../../shared/utils/cancelamento";
 import {
   dataDaAtualizacaoChegada,
   interpretarDataChegadaPrevista,
@@ -48,6 +49,10 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
   }
   if (!podeResponderAvisoChegada({ role: user.role, nome: user.nome }, atual.responsavelOperacional)) throw naoPode();
+  // Cancelado é somente leitura (só reativar). A mesma guarda está na condição do UPDATE (gravarChegadaProcesso).
+  if (ehCancelado(atual)) {
+    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_RESPONDER });
+  }
 
   const agora = new Date();
   const pedido = lerPedidoChegada(await readBody(event), agora);
@@ -82,6 +87,9 @@ export default defineEventHandler(async (event): Promise<Processo> => {
 
   if (resultado.tipo === "nao_encontrado") {
     throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
+  }
+  if (resultado.tipo === "cancelado") {
+    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_RESPONDER });
   }
   if (resultado.tipo === "status_mudou") {
     throw createError({ statusCode: 409, statusMessage: "Este processo já foi atualizado." });

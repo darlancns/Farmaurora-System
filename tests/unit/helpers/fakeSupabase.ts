@@ -223,6 +223,11 @@ class Consulta implements PromiseLike<Resultado> {
     this.filtros.push((r) => r[col] === valor);
     return this;
   }
+  // neq("coluna", valor): como o `<>` do SQL, linha com a coluna NULL NÃO casa (NULL <> x é desconhecido).
+  neq(col: string, valor: unknown): this {
+    this.filtros.push((r) => (r[col] ?? null) !== null && r[col] !== valor);
+    return this;
+  }
   in(col: string, valores: readonly unknown[]): this {
     this.filtros.push((r) => valores.includes(r[col]));
     return this;

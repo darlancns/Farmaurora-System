@@ -1,6 +1,7 @@
 import { createError, defineEventHandler } from "h3";
 import {
   exigirEscritaDocumentos,
+  exigirProcessoNaoCancelado,
   exigirProcessoVisivel,
   lerIdDoDocumento,
   lerIdDoProcesso,
@@ -8,6 +9,7 @@ import {
 } from "../../../../utils/processoDocumentosAcesso";
 import { buscarDocumento, marcarDocumentoExcluido } from "../../../../utils/processoDocumentosStore";
 import { nomeParaAuditoriaDir as nomeParaAuditoria } from "../../../../utils/dirAuditoria";
+import { ERRO_CANCELADO_APAGAR_DOCUMENTO } from "../../../../../shared/utils/cancelamento";
 import type { RespostaExclusaoDeDocumento } from "../../../../../shared/types/processoDocumento";
 
 /**
@@ -19,7 +21,9 @@ export default defineEventHandler(async (event): Promise<RespostaExclusaoDeDocum
   const user = exigirEscritaDocumentos(event.context.user);
   const processoId = lerIdDoProcesso(event);
   const documentoId = lerIdDoDocumento(event);
-  await exigirProcessoVisivel(processoId, user);
+  const processo = await exigirProcessoVisivel(processoId, user);
+  // Cancelado é somente leitura: não apaga documento (excluir o PROCESSO, que leva os documentos junto, continua permitido).
+  exigirProcessoNaoCancelado(processo, ERRO_CANCELADO_APAGAR_DOCUMENTO);
 
   const documento = await buscarDocumento(processoId, documentoId);
   if (!documento) throw createError({ statusCode: 404, statusMessage: MENSAGEM_DOCUMENTO_NAO_ENCONTRADO });

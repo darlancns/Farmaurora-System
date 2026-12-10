@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { createError, defineEventHandler, readBody } from "h3";
-import { exigirEscritaDocumentos, exigirProcessoVisivel, lerIdDoProcesso } from "../../../../utils/processoDocumentosAcesso";
+import {
+  exigirEscritaDocumentos,
+  exigirProcessoNaoCancelado,
+  exigirProcessoVisivel,
+  lerIdDoProcesso,
+} from "../../../../utils/processoDocumentosAcesso";
+import { ERRO_CANCELADO_ENVIAR_DOCUMENTO } from "../../../../../shared/utils/cancelamento";
 import { apagarDocumentosPendentes, inserirDocumentosPendentes, type NovoDocumentoPendente } from "../../../../utils/processoDocumentosStore";
 import { criarTokenDeEnvio } from "../../../../utils/processoDocumentosStorage";
 import { nomeParaAuditoriaDir as nomeParaAuditoria } from "../../../../utils/dirAuditoria";
@@ -26,7 +32,9 @@ export default defineEventHandler(async (event): Promise<RespostaPreparoDeDocume
     });
   }
 
-  await exigirProcessoVisivel(processoId, user);
+  const processo = await exigirProcessoVisivel(processoId, user);
+  // Cancelado é somente leitura: não prepara envio (nada é criado). Esta leitura é a de imediatamente antes do INSERT.
+  exigirProcessoNaoCancelado(processo, ERRO_CANCELADO_ENVIAR_DOCUMENTO);
 
   const quem = nomeParaAuditoria(user);
   const novos: NovoDocumentoPendente[] = pedido.arquivos.map((arquivo) => {

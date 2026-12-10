@@ -1,6 +1,8 @@
 import { createError, defineEventHandler } from "h3";
 import {
   exigirEscritaDocumentos,
+  exigirProcessoNaoCancelado,
+  exigirProcessoNaoCanceladoAgora,
   exigirProcessoVisivel,
   lerIdDoDocumento,
   lerIdDoProcesso,
@@ -9,6 +11,7 @@ import {
 import { apagarDocumentosPendentes, buscarDocumento, marcarDocumentoEnviado, montarDocumento } from "../../../../../utils/processoDocumentosStore";
 import { lerObjeto, removerObjetos } from "../../../../../utils/processoDocumentosStorage";
 import { TAMANHO_MAXIMO_DOCUMENTO_BYTES } from "../../../../../../shared/utils/processoDocumentos";
+import { ERRO_CANCELADO_ENVIAR_DOCUMENTO } from "../../../../../../shared/utils/cancelamento";
 import type { RespostaConfirmacaoDeDocumento } from "../../../../../../shared/types/processoDocumento";
 
 /**
@@ -21,7 +24,9 @@ export default defineEventHandler(async (event): Promise<RespostaConfirmacaoDeDo
   const user = exigirEscritaDocumentos(event.context.user);
   const processoId = lerIdDoProcesso(event);
   const documentoId = lerIdDoDocumento(event);
-  await exigirProcessoVisivel(processoId, user);
+  const processo = await exigirProcessoVisivel(processoId, user);
+  // Cancelado é somente leitura: um envio que estava em andamento e confirma depois do cancelamento é recusado (o registro fica pendente).
+  exigirProcessoNaoCancelado(processo, ERRO_CANCELADO_ENVIAR_DOCUMENTO);
 
   const naoEncontrado = () => createError({ statusCode: 404, statusMessage: MENSAGEM_DOCUMENTO_NAO_ENCONTRADO });
 
@@ -64,6 +69,8 @@ export default defineEventHandler(async (event): Promise<RespostaConfirmacaoDeDo
     });
   }
 
+  // A leitura do Storage pode ter demorado: confere de novo, imediatamente antes de gravar.
+  await exigirProcessoNaoCanceladoAgora(processoId, ERRO_CANCELADO_ENVIAR_DOCUMENTO);
   const confirmado = await marcarDocumentoEnviado(processoId, documentoId, {
     enviadoEm: new Date().toISOString(),
     tamanho: objeto.tamanho,
