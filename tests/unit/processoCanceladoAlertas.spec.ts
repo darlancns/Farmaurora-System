@@ -50,6 +50,8 @@ interface Alerta {
   nome: string;
   /** As colunas que fazem este alerta disparar em AGORA. */
   colunas: Record<string, unknown>;
+  /** Outros jeitos de o MESMO alerta disparar (outro ramo da função): cada um, não cancelado, dispara; cancelado, nunca. */
+  variantes: Array<Record<string, unknown>>;
   /** A função pura do alerta, para UM processo. */
   direto: (processo: Processo) => boolean;
   /** O que o sino (ou a lista) calcula: os ids dos processos que aparecem. */
@@ -61,6 +63,8 @@ const ALERTAS: Alerta[] = [
     nome: "Chegou? (aviso de chegada)",
     // Previsão de chegada em 05/12 e já passa das 13h de Brasília: devido.
     colunas: { status: "em_transito", data_chegada_brasil: "05/12" },
+    // "Hoje" depois das 13h é OUTRO ramo da função (não o do atraso); com o ano escrito; texto depois da data.
+    variantes: [{ data_chegada_brasil: "10/12" }, { data_chegada_brasil: "05/12/2026" }, { data_chegada_brasil: "09/12 (previsto)" }],
     direto: (processo) => avisoChegadaDevido(processo, AGORA).devido,
     lista: (ps, usuario = ADMIN) => calcularAvisosChegada(ps, usuario, AGORA).map((a) => a.processoId),
   },
@@ -68,6 +72,7 @@ const ALERTAS: Alerta[] = [
     nome: "Mandado de Segurança",
     // LPCO registrado em 01/12 (9 dias, o prazo é 7) e sem MS anexado.
     colunas: { status: "desembaraco", registro_lpco: "01/12" },
+    variantes: [{ registro_lpco: "01/12/2026" }, { registro_lpco: "30/11 aguardando análise" }, { alerta_mandado_resolvido: false }],
     direto: (processo) => calcularNotificacoesMandado([processo], AGORA).length > 0,
     lista: (ps, usuario = ADMIN) => calcularNotificacoesMandadoDoUsuario(ps, usuario, AGORA).map((n) => n.processoId),
   },
@@ -75,6 +80,8 @@ const ALERTAS: Alerta[] = [
     nome: "Prazo do fornecedor",
     // Poros (3 dias) comprado em 01/12, sem abertura de thread: venceu em 04/12.
     colunas: { status: "elaboracao_fornecedores", fornecedor: "Poros - Turquia", data_compra_po: "01/12" },
+    // Outro fornecedor (7 dias), embarque que já passou (não adia), e o texto da data com ano.
+    variantes: [{ fornecedor: "Beldimed - Bélgica", data_compra_po: "01/11" }, { data_embarque: "03/12" }, { data_compra_po: "01/12/2026" }],
     direto: (processo) => calcularNotificacoesFornecedor([processo], AGORA).length > 0,
     lista: (ps) => calcularNotificacoesFornecedor(ps, AGORA).map((n) => n.processoId),
   },
@@ -82,6 +89,8 @@ const ALERTAS: Alerta[] = [
     nome: "Prazo da ANVISA",
     // Prazo em 04/12 (sexta): o aviso vale desde o primeiro dia útil depois (segunda, 07/12). Sem ciência.
     colunas: { status: "desembaraco", prazo_anvisa: "2026-12-04" },
+    // Ciência dada para OUTRO prazo (o prazo mudou: o aviso volta); aviso que vale desde HOJE; outro status que não é Entregue.
+    variantes: [{ alerta_anvisa_ciente_prazo: "2026-11-30" }, { prazo_anvisa: "2026-12-09" }, { status: "liberado" }],
     direto: (processo) => avisoPrazoAnvisaDevido(processo, AGORA).devido,
     lista: (ps, usuario = ADMIN) => calcularAvisosPrazoAnvisa(ps, usuario, AGORA).map((a) => a.processoId),
   },
@@ -89,6 +98,8 @@ const ALERTAS: Alerta[] = [
     nome: "Cotações ASD",
     // Sem a cotação da transportadora nacional (e fora de Entregue e do Courier Simples).
     colunas: { status: "em_transito", modal_envio: "Aéreo" },
+    // Sem Envio, em outros status e com a transportadora sem cotação.
+    variantes: [{ modal_envio: null }, { status: "desembaraco" }, { status: "elaboracao_fornecedores" }, { transportadora_nacional_nome: "Rápido", transportadora_nacional_cotacao: "  " }],
     direto: (processo) => cotacaoAsd(processo),
     lista: (ps) => filtrarPorCotacao(ps, "asd").map((x) => x.id),
   },
@@ -107,6 +118,17 @@ describe.each(ALERTAS)("$nome", (alerta) => {
     expect(alerta.direto(cancelado)).toBe(false);
     expect(alerta.lista([cancelado])).toEqual([]);
     expect(alerta.lista([cancelado], BRUNO)).toEqual([]);
+  });
+
+  it("as variantes (outros ramos do alerta): disparam NÃO canceladas e NUNCA canceladas", () => {
+    for (const variante of alerta.variantes) {
+      const colunas = { ...alerta.colunas, ...variante };
+      expect(alerta.direto(p(colunas)), JSON.stringify(variante)).toBe(true); // o fixture é válido
+      const cancelado = p({ ...colunas, ...CANCELADO });
+      expect(alerta.direto(cancelado), JSON.stringify(variante)).toBe(false);
+      expect(alerta.lista([cancelado]), JSON.stringify(variante)).toEqual([]);
+      expect(alerta.lista([cancelado], BRUNO), JSON.stringify(variante)).toEqual([]);
+    }
   });
 
   it("cancelado só com a data (sem motivo e sem 'por'): também não dispara", () => {
