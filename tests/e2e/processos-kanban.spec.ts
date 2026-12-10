@@ -138,7 +138,7 @@ test.describe("/processos — Kanban", () => {
       await login(page);
     });
 
-    test("Kanban é o padrão de quem edita: 5 colunas, contadores, sem abas; a Lista continua a um clique", async ({ page }) => {
+    test("Kanban é o padrão de quem edita: as 5 colunas do fluxo + a 6ª, Cancelado, contadores, sem abas; a Lista continua a um clique", async ({ page }) => {
       await abrirKanban(page);
       const nomes = await page.locator("section[id^='kanban-coluna-']").evaluateAll((els) => els.map((e) => e.id));
       expect(nomes).toEqual([
@@ -147,6 +147,7 @@ test.describe("/processos — Kanban", () => {
         "kanban-coluna-desembaraco",
         "kanban-coluna-liberado",
         "kanban-coluna-entregue",
+        "kanban-coluna-cancelado", // Etapa 7: a 6ª coluna, sempre a última
       ]);
       await expect(page.locator("#tab-andamento")).toHaveCount(0);
       await expect(page.locator("#tab-nacional")).toHaveCount(0); // a aba Nacional é só da Lista
@@ -194,7 +195,7 @@ test.describe("/processos — Kanban", () => {
       const pastaPo = page.locator(`#card-pasta-po-${ids!.origem}`);
       expect(await pastaPo.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5)).toBe(true);
 
-      // Botões ‹ ›: em 1280px as 5 colunas não cabem → só o › no começo; rola ~1 coluna e aparece o ‹.
+      // Botões ‹ ›: em 1280px as 6 colunas não cabem → só o › no começo; rola ~1 coluna e aparece o ‹.
       if (quadroRola.horizontal) {
         await expect(page.locator("#btn-kanban-rolar-esquerda")).toHaveCount(0);
         const antes = await page.locator("#processo-kanban").evaluate((el) => el.scrollLeft);
@@ -215,7 +216,7 @@ test.describe("/processos — Kanban", () => {
       await abrirKanban(page);
       const quadro = page.locator("#processo-kanban");
       const rola = await quadro.evaluate((el) => el.scrollWidth > el.clientWidth);
-      test.skip(!rola, "as 5 colunas couberam nesta largura: não há o que rolar");
+      test.skip(!rola, "as 6 colunas couberam nesta largura: não há o que rolar");
 
       // Pelo cabeçalho da 2ª coluna, arrastando para a esquerda: o quadro rola para a direita.
       const cab = await page.locator("#kanban-cabecalho-em-transito").boundingBox();
@@ -326,9 +327,9 @@ test.describe("/processos — Kanban", () => {
   });
 
   // Telas grandes: o quadro segue a página (teto de 2200px, centralizado). Até 2440px de janela ele continua ocupando a
-  // largura toda, como antes; a partir daí fica em 2200px, onde as 5 colunas (mín. 312px + 4 × 12px = 1608px) sempre
-  // cabem — então o quadro centralizado nunca tem o que rolar: sem ‹ › e sem rolagem lateral. Em 1639px (antes das
-  // telas grandes) não cabem, e o › aparece dentro do quadro, como em 1280px.
+  // largura toda, como antes; a partir daí fica em 2200px, onde as 6 colunas (mín. 312px + 5 × 12px = 1932px; eram 5 e
+  // 1608px antes da coluna Cancelado) sempre cabem — então o quadro centralizado nunca tem o que rolar: sem ‹ › e sem
+  // rolagem lateral. Em 1639px (antes das telas grandes) não cabem, e o › aparece dentro do quadro, como em 1280px.
   for (const viewport of [VIEWPORT_ANTES_TELAS_GRANDES, ...VIEWPORTS_TELAS_GRANDES]) {
     test(`telas grandes ${viewport.name}: quadro no teto, centralizado; ‹ › só quando as colunas não cabem`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -346,16 +347,16 @@ test.describe("/processos — Kanban", () => {
       const larguras = await page.locator("section[id^='kanban-coluna-']").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
       for (const w of larguras) expect(w).toBeGreaterThanOrEqual(312 - 0.5);
 
-      // cabem quando o quadro tem ao menos 5 × 312px + 4 × 12px (1608px): nas telas grandes testadas (quadro de 2200px)
-      if (q.w >= 5 * 312 + 4 * 12) {
-        expect(q.rola, "as 5 colunas cabem no quadro").toBe(false);
-        // colunas iguais, dividindo o quadro (4 espaços de 12px)
-        for (const w of larguras) expect(Math.abs(w - (q.w - 4 * 12) / 5)).toBeLessThanOrEqual(1);
+      // cabem quando o quadro tem ao menos 6 × 312px + 5 × 12px (1932px): nas telas grandes testadas (quadro de 2200px)
+      if (q.w >= 6 * 312 + 5 * 12) {
+        expect(q.rola, "as 6 colunas cabem no quadro").toBe(false);
+        // colunas iguais, dividindo o quadro (5 espaços de 12px)
+        for (const w of larguras) expect(Math.abs(w - (q.w - 5 * 12) / 6)).toBeLessThanOrEqual(1);
         await expect(page.locator("#btn-kanban-rolar-esquerda")).toHaveCount(0);
         await expect(page.locator("#btn-kanban-rolar-direita")).toHaveCount(0);
       } else {
         expect(viewport.width, "só a janela de 1639px tem quadro estreito aqui").toBeLessThan(1640);
-        expect(q.rola, "em 1639px as 5 colunas não cabem").toBe(true);
+        expect(q.rola, "em 1639px as 6 colunas não cabem").toBe(true);
         await expect(page.locator("#btn-kanban-rolar-esquerda")).toHaveCount(0);
         const seta = await page.locator("#btn-kanban-rolar-direita").boundingBox();
         expect(seta).not.toBeNull();

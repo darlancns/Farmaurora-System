@@ -17,7 +17,7 @@ function proc(id: string, extra: Partial<Processo> = {}): Processo {
     empresa: "FARMAURORA",
     consultor: "Dani",
     responsavelOperacional: "Bruno",
-    medicamentos: [{ nome: "DROGA", dosagem: "10MG" }],
+    medicamentos: [{ nome: "DROGA", dosagem: "10MG", laboratorio: "", brand: "" }],
     status: "em_transito",
     datas: {},
     pendencias: [],
