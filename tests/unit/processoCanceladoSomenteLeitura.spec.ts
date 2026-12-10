@@ -237,6 +237,13 @@ describe("PATCH /api/processos/:id — TODOS os caminhos recusam o cancelado", (
     expect(noBanco().status).toBe("em_transito");
   });
 
+  it("o aviso de cancelado vem ANTES das validações que leem a linha: PO incompleto num cancelado é 409 (num não cancelado, 400)", async () => {
+    const corpo = { versao: VERSAO, numeroPo: "PO-incompleto" };
+    expect((await erroDe(chamar(patchHandler as never, corpo))).status).toBe(400); // controle: não cancelado
+    fake.tabelas[T] = [cancelada()];
+    expect(await erroDe(chamar(patchHandler as never, corpo))).toEqual({ status: 409, msg: C.ERRO_CANCELADO_EDITAR });
+  });
+
   it("cancelado que NÃO existe mais no banco: 404 (a guarda não vira 409 à toa)", async () => {
     expect((await erroDe(chamar(patchHandler as never, { paciente: "x" }, admin, "nao_existe"))).status).toBe(404);
     expect((await erroDe(chamar(patchHandler as never, { versao: VERSAO, paciente: "x" }, admin, "nao_existe"))).status).toBe(404);
@@ -327,6 +334,12 @@ describe("POST /chegada (resposta ao aviso 'Chegou?')", () => {
 
   it("não cancelado: continua confirmando", async () => {
     expect((await chamar(chegada as never, { acao: "confirmar" }, operacionalBruno)).status).toBe("desembaraco");
+  });
+
+  it("o aviso de cancelado vem ANTES de ler o corpo: corpo inválido num cancelado é 409 (num não cancelado, 400)", async () => {
+    expect((await erroDe(chamar(chegada as never, { acao: "nada" }, operacionalBruno))).status).toBe(400); // controle
+    fake.tabelas[T] = [cancelada()];
+    expect(await erroDe(chamar(chegada as never, { acao: "nada" }, operacionalBruno))).toEqual({ status: 409, msg: C.ERRO_CANCELADO_RESPONDER });
   });
 
   it("corrida: cancelado entre a leitura e o UPDATE (a versão não muda)", async () => {
