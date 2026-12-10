@@ -162,6 +162,8 @@ describe("ProcessoCanceladoList", () => {
     await montar([proc("imp"), proc("nac", { compra: "nacional" })]);
     expect(texto("#cancelado-etiqueta-imp")).toBe("Cancelado");
     expect(texto("#cancelado-etiqueta-nac")).toBe("Cancelado");
+    expect($("#cancelado-etiqueta-imp")!.hidden).toBe(false);
+    expect($("#cancelado-compra-nac")!.hidden).toBe(false);
     expect($("#cancelado-compra-imp")).toBeNull();
     expect(texto("#cancelado-compra-nac")).toBe("Compra nacional");
   });

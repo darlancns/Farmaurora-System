@@ -129,6 +129,15 @@ describe("ordem da aba Cancelados (ordenarCancelados)", () => {
     expect(ids(ordenarCancelados(lista))).toEqual(["p9", "p10", "y", "z", "s"]);
   });
 
+  it("pasta vazia fica depois da que tem pasta, qualquer que seja a ordem em que chegam (par de dois)", () => {
+    const igual = EM(8);
+    const vazia = proc("vazia", "em_transito", { em: igual, pasta: "" });
+    const comPasta = proc("com", "em_transito", { em: igual, pasta: "2026 - 9" });
+    expect(ids(ordenarCancelados([vazia, comPasta]))).toEqual(["com", "vazia"]);
+    expect(ids(ordenarCancelados([comPasta, vazia]))).toEqual(["com", "vazia"]);
+    expect(ids(ordenarCancelados([vazia, proc("so-espacos", "em_transito", { em: igual, pasta: "   " })]))).toEqual(["so-espacos", "vazia"]); // as duas vazias: pelo id
+  });
+
   it("a data manda mais que a pasta", () => {
     const lista = [proc("a", "em_transito", { em: EM(2), pasta: "2026 - 1" }), proc("b", "em_transito", { em: EM(7), pasta: "2026 - 99" })];
     expect(ids(ordenarCancelados(lista))).toEqual(["b", "a"]);

@@ -493,6 +493,20 @@ describe("Kanban: nenhum cancelado (e nenhuma 6ª coluna ainda)", () => {
     expect(cardsKanban()).toEqual([]);
   });
 
+  it("ir para o Kanban a partir da aba Cancelados: Cotações ASD e Mandado voltam a aparecer, valer e contar na bolinha", async () => {
+    localStorage.setItem("followup-visao", "lista");
+    await montarPagina();
+    await clicar("#tab-cancelados");
+    expect($("#filtro-cotacao")).toBeNull();
+    expect($("#filtro-mandado-campo")).toBeNull();
+    await clicar("#processo-visao-toggle-kanban");
+    expect($("#filtro-cotacao")).not.toBeNull();
+    expect($("#filtro-mandado-campo")).not.toBeNull();
+    await escolher("filtro-cotacao", "Cotações ASD");
+    expect(texto("#badge-filtros-ativos")).toBe("1");
+    expect(cardsKanban()).toEqual(["i1", "i2"]); // ASD vale no Kanban (tira o Entregue i3, como sempre); nenhum cancelado
+  });
+
   it("o MS de um cancelado não faz o filtro Mandado aparecer no Kanban", async () => {
     await montarPagina(LOTE.map((p) => (p.id === "i2" ? { ...p, datas: {} } : p)));
     expect($("#filtro-mandado-campo")).toBeNull();
