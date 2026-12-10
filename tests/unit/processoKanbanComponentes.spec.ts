@@ -323,7 +323,7 @@ describe("ProcessoKanban (quadro)", () => {
     return montar(defineComponent({ setup: () => () => h(ProcessoKanban, { processos }) }));
   }
 
-  it("5 colunas na ordem do fluxo; cabeçalho em faixa accent-dark igual em todas: ícone + título à esquerda, (N) à direita", () => {
+  it("as 5 colunas do fluxo na ordem + a 6ª, Cancelado, sempre a última; cabeçalho em faixa accent-dark nas 5: ícone + título à esquerda, (N) à direita", () => {
     const el = quadro([
       proc("a", { status: "entregue", pasta: "2026 - 2" }),
       proc("b", { status: "entregue", pasta: "2026 - 1" }),
@@ -335,6 +335,7 @@ describe("ProcessoKanban (quadro)", () => {
       "kanban-coluna-desembaraco",
       "kanban-coluna-liberado",
       "kanban-coluna-entregue",
+      "kanban-coluna-cancelado", // Etapa 7: a 6ª coluna, de tela (o detalhe dela está em processoKanbanCanceladoColuna.spec.ts)
     ]);
     expect(texto(el.querySelector("#kanban-titulo-na-origem"))).toBe("Na origem");
     for (const id of ["na-origem", "em-transito", "desembaraco", "liberado", "entregue"]) {

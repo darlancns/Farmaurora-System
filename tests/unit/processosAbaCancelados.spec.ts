@@ -468,29 +468,32 @@ describe("ir até um processo (?processo=<id>) cancelado", () => {
   });
 });
 
-describe("Kanban: nenhum cancelado (e nenhuma 6ª coluna ainda)", () => {
+describe("Kanban: os cancelados de Importação ficam só na 6ª coluna (Etapa 7)", () => {
   beforeEach(() => localStorage.setItem("followup-visao", "kanban"));
 
-  it("sem abas; os cards e os contadores só com a Importação não cancelada", async () => {
+  it("sem abas; as 5 colunas do fluxo só com a Importação não cancelada e os cancelados (Importação) só na 6ª; o Nacional cancelado fora", async () => {
     await montarPagina();
     expect($("#processo-kanban")).not.toBeNull();
     expect(document.querySelectorAll("[id^='tab-']")).toHaveLength(0);
-    expect(cardsKanban()).toEqual(["i1", "i2", "i3"]);
+    expect(cardsKanban()).toEqual(["c1", "c3", "i1", "i2", "i3"]); // o c2 (Nacional cancelado) nunca aparece no Kanban
     const contadores = [...document.querySelectorAll<HTMLElement>("[id^='kanban-contador-']")].map((c) => Number(c.textContent));
-    expect(contadores.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(contadores.reduce((a, b) => a + b, 0)).toBe(5);
     expect(texto("#kanban-contador-em-transito")).toBe("2"); // i1 e i2
     expect(texto("#kanban-contador-desembaraco")).toBe("0"); // o c1 (Desembaraço, cancelado) não entra na coluna do status antigo
     expect(texto("#kanban-contador-entregue")).toBe("1"); // só a i3; o c3 (entregue, cancelado) não entra
-    expect(document.querySelectorAll("[id^='kanban-coluna-']")).toHaveLength(5);
-    expect($("#kanban-coluna-cancelado")).toBeNull();
+    expect(texto("#kanban-contador-cancelado")).toBe("2"); // c1 e c3
+    expect(document.querySelectorAll("[id^='kanban-coluna-']")).toHaveLength(6);
+    expect(idsDe("#kanban-coluna-cancelado [id^='processo-card-']", "processo-card-")).toEqual(["c1", "c3"]);
   });
 
-  it("buscar o cancelado no Kanban não o traz de volta", async () => {
+  it("buscar o cancelado no Kanban o acha na 6ª coluna (pelo nome, por 'cancelado' e pelo motivo)", async () => {
     await montarPagina();
     await buscar("Cida");
-    expect(cardsKanban()).toEqual([]);
+    expect(cardsKanban()).toEqual(["c1"]);
     await buscar("cancelado");
-    expect(cardsKanban()).toEqual([]);
+    expect(cardsKanban()).toEqual(["c1", "c3"]);
+    await buscar("desistiu");
+    expect(cardsKanban()).toEqual(["c1"]);
   });
 
   it("ir para o Kanban a partir da aba Cancelados: Cotações ASD e Mandado voltam a aparecer, valer e contar na bolinha", async () => {
@@ -504,7 +507,7 @@ describe("Kanban: nenhum cancelado (e nenhuma 6ª coluna ainda)", () => {
     expect($("#filtro-mandado-campo")).not.toBeNull();
     await escolher("filtro-cotacao", "Cotações ASD");
     expect(texto("#badge-filtros-ativos")).toBe("1");
-    expect(cardsKanban()).toEqual(["i1", "i2"]); // ASD vale no Kanban (tira o Entregue i3, como sempre); nenhum cancelado
+    expect(cardsKanban()).toEqual(["i1", "i2"]); // ASD vale no Kanban (tira o Entregue i3, como sempre) e também os cancelados (a 6ª coluna fica vazia)
   });
 
   it("o MS de um cancelado não faz o filtro Mandado aparecer no Kanban", async () => {

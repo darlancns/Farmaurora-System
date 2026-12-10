@@ -155,6 +155,18 @@ export type ProcessoInfoKanban = Pick<
   dirProtocolo?: Processo["dirProtocolo"];
 };
 
+/**
+ * Os "bloquinhos" do card CANCELADO (6ª coluna): só a linha "pessoas" com Responsável e Consultor. Nada de Pendências, Fornecedor,
+ * Despachante, Cia. aérea, previsão nem controles do Entregue: o processo parou. Célula vazia não existe, e sem nenhuma a lista é vazia.
+ */
+export function linhasInfoKanbanCancelado(processo: Pick<ProcessoInfoKanban, "responsavelOperacional" | "consultor">): LinhaInfoKanban[] {
+  const pessoas = linha("pessoas", [
+    prioritaria(celulaTexto("responsavel", limpo(processo.responsavelOperacional))),
+    celulaTexto("consultor", limpo(processo.consultor)),
+  ]);
+  return pessoas ? [pessoas] : [];
+}
+
 export function linhasInfoKanban(processo: ProcessoInfoKanban): LinhaInfoKanban[] {
   const aereo = celulaAereo(limpo(processo.companhiaAerea), limpo(processo.numeroAwb));
   const qtdPendencias = Array.isArray(processo.pendencias) ? processo.pendencias.length : 0;

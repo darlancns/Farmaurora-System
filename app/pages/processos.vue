@@ -186,6 +186,11 @@ const filteredProcessos = computed<Processo[]>(() =>
   filtrarImportacao(filtradosComuns.value.filter((p) => !ehNacional(p) && !ehCancelado(p))),
 );
 
+// O que o Kanban mostra: a Importação COM os cancelados (eles vão para a 6ª coluna, "Cancelado"), depois de Empresa, Responsável, busca,
+// Cotações ASD (que já deixa de fora o cancelado) e Mandado. O Nacional nunca entra, cancelado ou não. O agrupamento em colunas é do
+// quadro (agruparQuadro); aqui só se decide quem entra.
+const quadroProcessos = computed<Processo[]>(() => filtrarImportacao(filtradosComuns.value.filter((p) => !ehNacional(p))));
+
 // "Remessa N" na linha: N > 1 OU pasta repetida. A contagem por pasta usa TODOS os processos carregados (Andamento +
 // Entregues), nunca a lista filtrada pela busca/filtros — ver utils/remessaNaLinha.ts.
 const contagemPasta = computed(() => contarProcessosPorPasta(processos.value));
@@ -248,14 +253,15 @@ function destacarPorUmTempo(id: string): void {
 }
 
 // Kanban: caminho PARALELO ao da Lista. Limpa a busca/filtros só se escondem o processo, destaca o card, rola a
-// coluna (e o quadro) até ele e abre o painel lateral.
+// coluna (e o quadro) até ele e abre o painel lateral. O cancelado de Importação tem card (na 6ª coluna, "Cancelado"): o quadro rola de
+// lado até ela; o Nacional (cancelado ou não) não tem card nunca, e o caminho dele segue como sempre.
 async function irParaProcessoNoKanban(id: string): Promise<void> {
   limparQueryProcesso();
   if (!processos.value.some((p) => p.id === id)) {
     if (!error.value) showToast("Processo não encontrado.");
     return;
   }
-  if (!filteredProcessos.value.some((p) => p.id === id)) limparBuscaEFiltros();
+  if (!quadroProcessos.value.some((p) => p.id === id)) limparBuscaEFiltros();
 
   focoId.value = "";
   await nextTick();
@@ -730,7 +736,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
     <ProcessoKanban
       v-if="mostrarKanban"
       class="mt-1 lg:mt-0"
-      :processos="filteredProcessos"
+      :processos="quadroProcessos"
       :foco-id="focoId"
       :movendo="movendo"
       @abrir="abrirPainel"

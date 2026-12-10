@@ -43,6 +43,19 @@ export function colunaDoQuadro(processo: Pick<Processo, "status" | "cancelamento
   return ehCancelado(processo) ? "cancelado" : colunaDoProcesso(processo);
 }
 
+/** Dica do cabeçalho da coluna (atributo title e descrição para leitor de tela): cancelar e reativar não se faz arrastando. */
+export const DICA_COLUNA_CANCELADO = "Cancele e reative pela barra do processo";
+
+/** Estado vazio de cada coluna do quadro. */
+export function textoVazioDaColuna(coluna: ColunaDoQuadro): string {
+  return coluna === "cancelado" ? "Nenhum processo cancelado." : "Nenhum processo";
+}
+
+/** Nome da coluna para leitor de tela: "Cancelado, 2 processos". */
+export function rotuloDaColunaDoQuadro(rotulo: string, quantidade: number): string {
+  return `${rotulo}, ${quantidade} ${quantidade === 1 ? "processo" : "processos"}`;
+}
+
 export type ProcessosDoQuadro = ProcessosPorColuna & { cancelado: Processo[] };
 
 function instanteDoCancelamento(processo: Pick<Processo, "cancelamento">): number | null {
