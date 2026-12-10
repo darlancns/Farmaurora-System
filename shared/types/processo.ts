@@ -147,12 +147,18 @@ export interface Processo {
   // fixtures sem o campo e porque ele é opcional na criação (ausente = "importacao"). Para saber se é compra nacional,
   // compare SEMPRE `compra === "nacional"`, nunca `!== "importacao"` (ausente também é importação).
   compra?: TipoCompraProcesso;
+  // Cancelamento (colunas cancelado_em, motivo_cancelamento e cancelado_por; migração 20261210175627). Ausente = o processo NÃO está
+  // cancelado: a chave só existe quando há `em`. O status NÃO muda ao cancelar (reativar devolve o processo a ele). Para saber se está
+  // cancelado use SEMPRE ehCancelado (shared/utils/cancelamento.ts). `em` = instante ISO; `motivo` (opcional, até 300 caracteres) e
+  // `por` (nome de quem cancelou) só existem quando preenchidos. Só os endpoints de cancelar e reativar o gravam.
+  cancelamento?: { em: string; motivo?: string; por?: string };
 }
 
 // `numeroRemessa` é opcional na criação: ausente = 1 (o servidor preenche).
 // `id` é opcional na criação: o formulário "Novo processo" gera `proc_<uuid>` UMA vez ao abrir (shared/utils/idNovoProcesso.ts)
 // e reenvia o mesmo em tentativas repetidas; o 2º POST com o mesmo id recebe 409 (nunca cria outro). Ausente = o servidor gera.
-export type NewProcessoDTO = Omit<Processo, "id" | "createdAt" | "updatedAt" | "numeroRemessa" | "statusDesde"> & {
+// `cancelamento` fica de fora (como statusDesde): não se cria nem se edita um processo cancelado por este contrato.
+export type NewProcessoDTO = Omit<Processo, "id" | "createdAt" | "updatedAt" | "numeroRemessa" | "statusDesde" | "cancelamento"> & {
   numeroRemessa?: number;
   id?: string;
 };
