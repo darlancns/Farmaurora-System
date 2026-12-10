@@ -3,7 +3,7 @@ import { fixarVisaoLista } from "./_helpers/visaoProcessos";
 
 // /processos abaixo de lg (mobile e tablet) — refino de
 // responsividade: header de uma linha, busca + ícone de filtros (bottom sheet),
-// três abas de mesma largura (Em andamento, Entregues, Nacional) e botão flutuante "+ Novo processo" acima do BottomNav.
+// quatro abas de mesma largura (Em andamento, Entregues, Cancelados, Nacional) e botão flutuante "+ Novo processo" acima do BottomNav.
 //
 // As asserções são explícitas sobre posição/direção/estilo computado (não só
 // "sem overflow") — o gap de cobertura da Rodada 2. Roda contra dados já
@@ -415,26 +415,28 @@ test.describe("/processos abaixo de lg — shell mobile/tablet", () => {
         await expect(page.locator("#processo-filtros-sheet")).toBeVisible(); // painel segue aberto
       });
 
-      test("abas ocupam 1/3 cada, texto centralizado, aba ativa com linha grossa azul-marinho", async ({ page }) => {
+      test("abas ocupam 1/4 cada, texto centralizado, aba ativa com linha grossa azul-marinho", async ({ page }) => {
         const andamento = await box(page, "#tab-andamento");
         const entregues = await box(page, "#tab-entregues");
+        const cancelados = await box(page, "#tab-cancelados");
         const nacional = await box(page, "#tab-nacional");
         const container = await box(page, "#tab-andamento >> xpath=..");
         const titulo = await box(page, "h1");
 
-        for (const aba of [andamento, entregues, nacional]) {
-          expect(Math.abs(aba.width - container.width / 3)).toBeLessThanOrEqual(1);
+        for (const aba of [andamento, entregues, cancelados, nacional]) {
+          expect(Math.abs(aba.width - container.width / 4)).toBeLessThanOrEqual(1);
         }
         expect(Math.abs(andamento.x - container.x)).toBeLessThanOrEqual(1);
         expect(Math.abs(entregues.x - (andamento.x + andamento.width))).toBeLessThanOrEqual(1);
-        expect(Math.abs(nacional.x - (entregues.x + entregues.width))).toBeLessThanOrEqual(1);
+        expect(Math.abs(cancelados.x - (entregues.x + entregues.width))).toBeLessThanOrEqual(1);
+        expect(Math.abs(nacional.x - (cancelados.x + cancelados.width))).toBeLessThanOrEqual(1);
         // A linha das abas acompanha a largura toda do conteúdo.
         expect(Math.abs(container.x - titulo.x)).toBeLessThanOrEqual(1);
 
         // Toque >= 44px, texto centrado na vertical e o mesmo respiro acima (a partir da busca) e abaixo (até a linha).
-        for (const id of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) await verificarRespiroAba(page, id);
+        for (const id of ["#tab-andamento", "#tab-entregues", "#tab-cancelados", "#tab-nacional"]) await verificarRespiroAba(page, id);
 
-        for (const id of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
+        for (const id of ["#tab-andamento", "#tab-entregues", "#tab-cancelados", "#tab-nacional"]) {
           const centrado = await page.locator(id).evaluate((el) => {
             const cs = getComputedStyle(el);
             const range = document.createRange();
@@ -454,6 +456,7 @@ test.describe("/processos abaixo de lg — shell mobile/tablet", () => {
           });
         expect(await sublinhado("#tab-andamento")).toEqual({ width: "3px", color: ACCENT_DARK_RGB });
         expect((await sublinhado("#tab-entregues")).color).toBe("rgba(0, 0, 0, 0)");
+        expect((await sublinhado("#tab-cancelados")).color).toBe("rgba(0, 0, 0, 0)");
         expect((await sublinhado("#tab-nacional")).color).toBe("rgba(0, 0, 0, 0)");
 
         // `transition-colors` (150ms): lê o estilo final com polling, não no meio da transição.
@@ -461,9 +464,13 @@ test.describe("/processos abaixo de lg — shell mobile/tablet", () => {
         await expect.poll(() => sublinhado("#tab-entregues")).toEqual({ width: "3px", color: ACCENT_DARK_RGB });
         await expect.poll(async () => (await sublinhado("#tab-andamento")).color).toBe("rgba(0, 0, 0, 0)");
 
+        await page.locator("#tab-cancelados").click();
+        await expect.poll(() => sublinhado("#tab-cancelados")).toEqual({ width: "3px", color: ACCENT_DARK_RGB });
+        await expect.poll(async () => (await sublinhado("#tab-entregues")).color).toBe("rgba(0, 0, 0, 0)");
+
         await page.locator("#tab-nacional").click();
         await expect.poll(() => sublinhado("#tab-nacional")).toEqual({ width: "3px", color: ACCENT_DARK_RGB });
-        await expect.poll(async () => (await sublinhado("#tab-entregues")).color).toBe("rgba(0, 0, 0, 0)");
+        await expect.poll(async () => (await sublinhado("#tab-cancelados")).color).toBe("rgba(0, 0, 0, 0)");
 
         // Linha cinza fina na largura toda embaixo das abas.
         const linha = await page.locator("#tab-andamento").evaluate((el) => {
@@ -527,7 +534,7 @@ test.describe("/processos abaixo de lg — shell mobile/tablet", () => {
           test.skip(true, "conta de teste sem permissão de escrita em processos");
         }
 
-        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
+        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-cancelados", "#tab-nacional"]) {
           await page.locator(tabId).click();
           const fim = await page.evaluate(() => {
             const main = document.querySelector<HTMLElement>("#app-main-content")!;
@@ -541,7 +548,7 @@ test.describe("/processos abaixo de lg — shell mobile/tablet", () => {
       });
 
       test("sem overflow horizontal em nenhuma aba, nem com o painel aberto", async ({ page }) => {
-        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
+        for (const tabId of ["#tab-andamento", "#tab-entregues", "#tab-cancelados", "#tab-nacional"]) {
           await page.locator(tabId).click();
           await page.waitForTimeout(200);
           expect(await hasHorizontalOverflow(page), `overflow em ${tabId}`).toBe(false);

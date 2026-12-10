@@ -150,6 +150,7 @@ test.describe("/processos — Kanban", () => {
       ]);
       await expect(page.locator("#tab-andamento")).toHaveCount(0);
       await expect(page.locator("#tab-nacional")).toHaveCount(0); // a aba Nacional é só da Lista
+      await expect(page.locator("#tab-cancelados")).toHaveCount(0); // a aba Cancelados é só da Lista (o Kanban ganha a coluna na Etapa 7)
       await expect(page.locator("#filtro-status")).toHaveCount(0);
       await expect(coluna(page, "em-transito").locator(`#processo-card-${ids!.transito}`)).toBeVisible();
       await expect(coluna(page, "na-origem").locator(`#processo-card-${ids!.origem}`)).toBeVisible();

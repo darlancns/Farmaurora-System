@@ -126,12 +126,12 @@ test.describe("/processos — aba Nacional", () => {
       await login(page);
     });
 
-    test("três abas na ordem; o Nacional só na aba Nacional (com o entregue), fora de Em andamento e Entregues", async ({
+    test("quatro abas na ordem; o Nacional só na aba Nacional (com o entregue), fora de Em andamento e Entregues", async ({
       page,
     }) => {
       await abrirLista(page);
       const abas = await page.locator("[id^='tab-']").evaluateAll((els) => els.map((e) => e.id));
-      expect(abas).toEqual(["tab-andamento", "tab-entregues", "tab-nacional"]);
+      expect(abas).toEqual(["tab-andamento", "tab-entregues", "tab-cancelados", "tab-nacional"]);
       expect(await contador(page, "#tab-andamento")).toBe(1);
       expect(await contador(page, "#tab-entregues")).toBe(1);
       expect(await contador(page, "#tab-nacional")).toBe(2);
@@ -231,11 +231,11 @@ test.describe("/processos — aba Nacional", () => {
   }
 
   for (const largura of [320, 360, 390]) {
-    test(`celular ${largura}px: as três abas cabem sem corte nem rolagem ("Andamento"); cartões com alvo de 44px`, async ({ page }) => {
+    test(`celular ${largura}px: as quatro abas cabem sem corte nem rolagem ("Andamento"); cartões com alvo de 44px`, async ({ page }) => {
       await page.setViewportSize({ width: largura, height: 800 });
       await login(page);
       await abrirLista(page);
-      for (const id of ["#tab-andamento", "#tab-entregues", "#tab-nacional"]) {
+      for (const id of ["#tab-andamento", "#tab-entregues", "#tab-cancelados", "#tab-nacional"]) {
         const aba = page.locator(id);
         await expect(aba).toBeVisible();
         const medida = await aba.evaluate((el) => {
@@ -250,7 +250,7 @@ test.describe("/processos — aba Nacional", () => {
             altura: caixa.height,
           };
         });
-        // De 320 a 390px as três não cabem numa linha só: o número pode descer para a 2ª linha.
+        // De 320 a 390px as quatro não cabem numa linha só: o número pode descer para a 2ª linha.
         expect(medida.linhas, `${id} em até 2 linhas`).toBeLessThanOrEqual(2);
         expect(medida.cortado, `${id} sem corte`).toBe(false);
         expect(medida.altura, `${id} alvo de 44px`).toBeGreaterThanOrEqual(44);
