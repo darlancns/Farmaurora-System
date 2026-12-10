@@ -200,12 +200,14 @@ describe("409 de processo CANCELADO: status 409, mensagem de sempre e data.code 
   it("documentos (enviar e apagar): a guarda dos três endpoints leva o código, com a mensagem de cada um", async () => {
     const processo = { cancelamento: { em: "2026-12-09T12:00:00.000Z" } };
     for (const mensagem of [C.ERRO_CANCELADO_ENVIAR_DOCUMENTO, C.ERRO_CANCELADO_APAGAR_DOCUMENTO]) {
-      let erro: { statusCode?: number; statusMessage?: string; data?: unknown } | null = null;
-      try {
-        exigirProcessoNaoCancelado(processo, mensagem);
-      } catch (e) {
-        erro = e as typeof erro;
-      }
+      const erro = ((): { statusCode?: number; statusMessage?: string; data?: unknown } | null => {
+        try {
+          exigirProcessoNaoCancelado(processo, mensagem);
+          return null;
+        } catch (e) {
+          return e as { statusCode?: number; statusMessage?: string; data?: unknown };
+        }
+      })();
       expect(erro?.statusCode).toBe(409);
       expect(erro?.statusMessage).toBe(mensagem);
       expect(erro?.data).toEqual(CODIGO_CANCELADO);
