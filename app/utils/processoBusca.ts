@@ -1,5 +1,6 @@
 import { ROTULOS_BRAND_MEDICAMENTO, STATUS_PROCESSO_LABELS, isBrandMedicamento } from "#shared/constants/processos";
 import type { Processo } from "#shared/types/processo";
+import { ehCancelado } from "#shared/utils/cancelamento";
 import { ehNacional, envioEfetivo, rotuloStatus } from "#shared/utils/compraNacional";
 import { rotuloCompraNacional } from "./processoCompra";
 import { controlesEntregaParaTela } from "./processoControlesEntrega";
@@ -92,6 +93,9 @@ interface IndiceProcesso {
  * o controle "DIR e Protocolo" do Entregue também não entra (DIR nunca no Nacional); o "Pagamento da transportadora" vale
  * como hoje. O status entra pelo rótulo do Nacional ("Em andamento" ou "Entregue", rotuloStatus), não pelo herdado.
  * A Importação não muda.
+ *
+ * Cancelado: só o processo cancelado acha pela palavra "cancelado" e pelo texto do motivo do cancelamento (aba Cancelados). Os não
+ * cancelados não ganham nenhum campo novo.
  */
 export function camposPesquisaveis(processo: Processo): string[] {
   const nacional = ehNacional(processo);
@@ -114,6 +118,7 @@ export function camposPesquisaveis(processo: Processo): string[] {
     norm(nacional ? rotuloStatus(processo.status, processo.compra) : STATUS_PROCESSO_LABELS[processo.status]),
     norm(rotuloCompraNacional(processo)),
   ];
+  if (ehCancelado(processo)) campos.push("cancelado", norm(processo.cancelamento?.motivo));
   for (const medicamento of processo.medicamentos ?? []) {
     campos.push(norm(medicamento?.nome), norm(medicamento?.laboratorio));
     campos.push(isBrandMedicamento(medicamento?.brand) ? norm(ROTULOS_BRAND_MEDICAMENTO[medicamento.brand]) : "");

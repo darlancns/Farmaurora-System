@@ -62,11 +62,11 @@ describe("separarListasComNacional", () => {
 
   it("sem nenhum Nacional, Em andamento e Entregues são iguais aos da separarAbas e 'nacional' vem vazia", () => {
     const importacao = [impAndamento, impEntregue, semCompraAndamento, nullEntregue];
-    expect(separarListasComNacional(importacao)).toEqual({ ...separarAbas(importacao), nacional: [] });
+    expect(separarListasComNacional(importacao)).toEqual({ ...separarAbas(importacao), nacional: [], cancelados: [] });
   });
 
-  it("lista vazia: as três abas vazias", () => {
-    expect(separarListasComNacional([])).toEqual({ andamento: [], entregues: [], nacional: [] });
+  it("lista vazia: as quatro abas vazias", () => {
+    expect(separarListasComNacional([])).toEqual({ andamento: [], entregues: [], nacional: [], cancelados: [] });
   });
 
   it("não altera a lista recebida", () => {

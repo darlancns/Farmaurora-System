@@ -1,4 +1,5 @@
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { ehCancelado } from "#shared/utils/cancelamento";
 import { cotacaoAsd } from "#shared/utils/cotacaoAsd";
 import { ehNacional } from "#shared/utils/compraNacional";
 
@@ -19,17 +20,48 @@ export function separarAbas(processos: Processo[]): { andamento: Processo[]; ent
 }
 
 /**
- * Abas com a compra Nacional: "Nacional" = TODOS os processos Nacional (em andamento e entregues); "Em andamento" e
- * "Entregues" = só os de Importação, separados como em separarAbas. Nenhum processo aparece em duas abas.
+ * Ordem da aba Cancelados: o cancelado há menos tempo primeiro (`cancelamento.em`, do mais recente para o mais antigo). Empate:
+ * Pasta crescente (números dentro do texto valem como número: "2026 - 9" vem antes de "2026 - 10"; pasta vazia no fim) e, por
+ * último, o id. Devolve uma lista nova; a recebida não muda.
+ */
+export function ordenarCancelados<T extends Pick<Processo, "id" | "pasta" | "cancelamento">>(lista: readonly T[]): T[] {
+  const instante = (p: T): number => {
+    const t = Date.parse(p.cancelamento?.em ?? "");
+    return Number.isNaN(t) ? 0 : t;
+  };
+  const pasta = (p: T): string => (p.pasta ?? "").trim();
+  return [...lista].sort((a, b) => {
+    const porData = instante(b) - instante(a);
+    if (porData !== 0) return porData;
+    const pa = pasta(a);
+    const pb = pasta(b);
+    if (pa !== pb) {
+      if (pa === "") return 1;
+      if (pb === "") return -1;
+      const porPasta = pa.localeCompare(pb, "pt-BR", { numeric: true });
+      if (porPasta !== 0) return porPasta;
+    }
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+/**
+ * Abas da Lista, com "cancelado primeiro": "Cancelados" = TODO processo cancelado (Importação ou Nacional, qualquer status),
+ * em ordenarCancelados. Os não cancelados seguem como antes: "Nacional" = os Nacional (em andamento e entregues); "Em andamento" e
+ * "Entregues" = só os de Importação, separados como em separarAbas. Nenhum processo aparece em duas abas, e o cancelado nunca
+ * aparece em Em andamento, Entregues nem Nacional.
  */
 export function separarListasComNacional(processos: Processo[]): {
   andamento: Processo[];
   entregues: Processo[];
   nacional: Processo[];
+  cancelados: Processo[];
 } {
-  const nacional = processos.filter((p) => ehNacional(p));
-  const importacao = processos.filter((p) => !ehNacional(p));
-  return { ...separarAbas(importacao), nacional };
+  const cancelados = ordenarCancelados(processos.filter((p) => ehCancelado(p)));
+  const ativos = processos.filter((p) => !ehCancelado(p));
+  const nacional = ativos.filter((p) => ehNacional(p));
+  const importacao = ativos.filter((p) => !ehNacional(p));
+  return { ...separarAbas(importacao), nacional, cancelados };
 }
 
 /** Filtro "Cotações" da toolbar: "" = todos; "asd" = só os processos sem a cotação da transportadora (shared/utils/cotacaoAsd). */
