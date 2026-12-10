@@ -294,6 +294,30 @@ describe("os OUTROS 409 de cancelar e reativar (regra e limite) não levam códi
     expect(erro.data).toBeUndefined();
   });
 
+  // A regra também recusa NA HORA do UPDATE (outra pessoa mudou o processo entre a leitura e a gravação): a regra vem antes da versão,
+  // então a mensagem é a da regra e NÃO leva o código de versão (a tela não pode tratar isso como "alterado por outra pessoa").
+  it("cancelar: outra pessoa cancelou entre a leitura e o UPDATE → mensagem da regra, sem código (mesmo com a versão também mudada)", async () => {
+    fake.antes(T, "update", () => {
+      Object.assign(noBanco(), CANCELADO, { updated_at: "2026-11-06T00:00:00.000000+00:00" });
+    });
+    expect(await erroDe(chamar(cancelar as never, { versao: VERSAO }))).toEqual({ status: 409, msg: C.ERRO_JA_CANCELADO, data: undefined });
+  });
+
+  it("cancelar: o processo virou Entregue entre a leitura e o UPDATE → mensagem da regra, sem código", async () => {
+    fake.antes(T, "update", () => {
+      Object.assign(noBanco(), { status: "entregue", updated_at: "2026-11-06T00:00:00.000000+00:00" });
+    });
+    expect(await erroDe(chamar(cancelar as never, { versao: VERSAO }))).toEqual({ status: 409, msg: C.ERRO_ENTREGUE_NAO_CANCELA, data: undefined });
+  });
+
+  it("reativar: outra pessoa reativou entre a leitura e o UPDATE → mensagem da regra, sem código", async () => {
+    fake.tabelas[T] = [cancelada()];
+    fake.antes(T, "update", () => {
+      Object.assign(noBanco(), { cancelado_em: null, motivo_cancelamento: null, cancelado_por: null, updated_at: "2026-11-06T00:00:00.000000+00:00" });
+    });
+    expect(await erroDe(chamar(reativar as never, { versao: VERSAO }))).toEqual({ status: 409, msg: C.ERRO_NAO_CANCELADO, data: undefined });
+  });
+
   it("400 do motivo longo: sem código (é 400, não 409) e a mensagem da regra", async () => {
     const erro = await erroDe(chamar(cancelar as never, { versao: VERSAO, motivo: "a".repeat(301) }));
     expect(erro.status).toBe(400);
