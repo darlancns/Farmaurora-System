@@ -1,5 +1,6 @@
 import type { Processo, StatusProcesso } from "#shared/types/processo";
 import type { Role } from "#shared/utils/rbac";
+import { ehCancelado } from "#shared/utils/cancelamento";
 import { ehNacional } from "#shared/utils/compraNacional";
 import { diferencaEmDias, hojeBrasilia } from "#shared/utils/dataBrasilia";
 import { podeVerAlertaMandado } from "#shared/utils/mandadoPermissao";
@@ -62,6 +63,8 @@ export function calcularNotificacoesMandado(processos: Processo[], hoje: Date = 
   for (const processo of processos) {
     // Compra Nacional não tem LPCO nem Mandado: nunca alerta, mesmo com o Registro do LPCO herdado da Importação.
     if (ehNacional(processo)) continue;
+    // Processo cancelado nunca alerta (o status continua o preservado, então só esta checagem o tira do alerta).
+    if (ehCancelado(processo)) continue;
     if (processo.alertaMandadoResolvido) continue;
     if (!STATUS_ALERTAVEIS_MANDADO.includes(processo.status)) continue;
     if (processo.datas.msAnexadoEm?.trim()) continue;

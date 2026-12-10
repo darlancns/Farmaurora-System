@@ -1,4 +1,5 @@
 import type { Processo } from "../types/processo";
+import { ehCancelado } from "./cancelamento";
 import { ehNacional } from "./compraNacional";
 import { formatarDataBR, hojeBrasilia, parseDataISO } from "./dataBrasilia";
 import { primeiroDiaUtilApos } from "./diaUtil";
@@ -22,7 +23,7 @@ import type { Role } from "./rbac";
 export const TITULO_AVISO_PRAZO_ANVISA = "Prazo limite pra Manifestação da ANVISA";
 
 /** Só o necessário do processo para decidir. */
-export type ProcessoParaAvisoAnvisa = Pick<Processo, "status" | "alertaAnvisaCientePrazo" | "compra"> & {
+export type ProcessoParaAvisoAnvisa = Pick<Processo, "status" | "alertaAnvisaCientePrazo" | "compra" | "cancelamento"> & {
   datas: Pick<Processo["datas"], "prazoAnvisa">;
 };
 
@@ -44,6 +45,7 @@ export function avisoPrazoAnvisaDevido(processo: ProcessoParaAvisoAnvisa, agora:
 
   if (!prazo || !diaAviso) return naoDevido;
   if (ehNacional(processo)) return naoDevido;
+  if (ehCancelado(processo)) return naoDevido; // processo cancelado nunca gera alerta (o status continua o preservado)
   if (processo.status === "entregue") return naoDevido;
   if (processo.alertaAnvisaCientePrazo === prazo) return naoDevido; // ciência dada PARA ESTE prazo
   if (hojeBrasilia(agora) < diaAviso) return naoDevido;

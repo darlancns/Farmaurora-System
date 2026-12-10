@@ -1,4 +1,5 @@
 import type { Processo } from "../types/processo";
+import { ehCancelado } from "./cancelamento";
 import { ehNacional } from "./compraNacional";
 import {
   diferencaEmDias,
@@ -69,7 +70,7 @@ export interface AvisoChegadaDevido {
 }
 
 /** Só o necessário do processo para decidir. */
-export type ProcessoParaAvisoChegada = Pick<Processo, "status" | "compra"> & { datas: Pick<Processo["datas"], "dataChegadaBrasil"> };
+export type ProcessoParaAvisoChegada = Pick<Processo, "status" | "compra" | "cancelamento"> & { datas: Pick<Processo["datas"], "dataChegadaBrasil"> };
 
 /**
  * O processo deve mostrar o aviso "chegou?" agora? `agora` é injetável (testes). Toda a conta é em datas civis e
@@ -80,6 +81,7 @@ export function avisoChegadaDevido(processo: ProcessoParaAvisoChegada, agora: Da
   const naoDevido: AvisoChegadaDevido = { devido: false, dataPrevista, rotuloData: "", diasAtraso: 0 };
 
   if (ehNacional(processo)) return naoDevido;
+  if (ehCancelado(processo)) return naoDevido; // processo cancelado nunca gera alerta (o status continua o preservado)
   if (processo.status !== "em_transito" || !dataPrevista) return naoDevido;
 
   const hojeISO = hojeBrasilia(agora);
