@@ -1,6 +1,6 @@
 import { createError, getRouterParam, type H3Event } from "h3";
 import { getProcesso } from "./processosStore";
-import { ehCancelado } from "../../shared/utils/cancelamento";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado } from "../../shared/utils/cancelamento";
 import { processoVisivelParaUsuario } from "./processoEscopo";
 import { idDeDocumentoValido, idDeProcessoValido } from "../../shared/utils/processoDocumentos";
 import { isRowScopedToOwnConsultor } from "../../shared/utils/rbac";
@@ -67,7 +67,7 @@ export async function exigirProcessoVisivel(processoId: string, user: AuthUser):
  * o registro fica pendente (o órfão conhecido, que sai junto com o processo).
  */
 export function exigirProcessoNaoCancelado(processo: Pick<Processo, "cancelamento">, mensagem: string): void {
-  if (ehCancelado(processo)) throw createError({ statusCode: 409, statusMessage: mensagem });
+  if (ehCancelado(processo)) throw createError({ statusCode: 409, statusMessage: mensagem, data: { code: CODIGO_PROCESSO_CANCELADO } });
 }
 
 /** A mesma regra com uma leitura NOVA, imediatamente antes de gravar (o Storage pode ter demorado desde a primeira conferência). */

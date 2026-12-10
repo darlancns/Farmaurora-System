@@ -120,6 +120,11 @@ export function statusAoReativar(processo: Pick<Processo, "status" | "compra">):
 // ── Somente leitura (as mensagens do 409 dos servidores) ──────────────────────────────────────────────────────
 // O processo cancelado só aceita Reativar, Excluir e baixar documentos. Toda outra gravação é recusada com 409 e uma destas mensagens.
 
+// Código no `data` do 409 (createError({ data })): é como a tela distingue "processo cancelado" (mostra a mensagem do servidor) de
+// "alterado por outra pessoa" (conflito de versão: recarrega). Status HTTP e mensagens não mudam.
+export const CODIGO_PROCESSO_CANCELADO = "PROCESSO_CANCELADO";
+export const CODIGO_VERSAO_DESATUALIZADA = "VERSAO_DESATUALIZADA";
+
 export const ERRO_CANCELADO_MOVER = "Processo cancelado. Reative para mover.";
 export const ERRO_CANCELADO_EDITAR = "Processo cancelado. Reative para editar.";
 export const ERRO_CANCELADO_RESPONDER = "Processo cancelado. Reative para responder.";

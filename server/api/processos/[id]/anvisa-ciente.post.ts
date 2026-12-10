@@ -2,7 +2,7 @@ import { defineEventHandler, readBody, getRouterParam, createError } from "h3";
 import { getProcesso, gravarCienciaPrazoAnvisa } from "../../../utils/processosStore";
 import { assertPodeDarCienciaAnvisa } from "../../../utils/processoAnvisaAuth";
 import { parseDataISO } from "../../../../shared/utils/dataBrasilia";
-import { ehCancelado, ERRO_CANCELADO_CIENCIA } from "../../../../shared/utils/cancelamento";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado, ERRO_CANCELADO_CIENCIA } from "../../../../shared/utils/cancelamento";
 import type { AuthUser } from "../../../../shared/types/auth";
 import type { Processo } from "../../../../shared/types/processo";
 
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
   const user: AuthUser | null | undefined = event.context.user;
   assertPodeDarCienciaAnvisa(user, atual.responsavelOperacional);
   // Cancelado é somente leitura (só reativar). A mesma guarda está na condição do UPDATE (gravarCienciaPrazoAnvisa).
-  if (ehCancelado(atual)) throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_CIENCIA });
+  if (ehCancelado(atual)) throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_CIENCIA, data: { code: CODIGO_PROCESSO_CANCELADO } });
 
   const mudou = () =>
     createError({
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
 
   const resultado = await gravarCienciaPrazoAnvisa(id, prazo);
   if (resultado.tipo === "nao_encontrado") throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
-  if (resultado.tipo === "cancelado") throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_CIENCIA });
+  if (resultado.tipo === "cancelado") throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_CIENCIA, data: { code: CODIGO_PROCESSO_CANCELADO } });
   if (resultado.tipo === "prazo_mudou") throw mudou();
   return resultado.processo;
 });

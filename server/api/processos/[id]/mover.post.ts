@@ -7,7 +7,7 @@ import { podeEscrever } from "../../../../shared/utils/permissoesPagina";
 import { dataDaAtualizacaoStatus, textoStatusAlterado } from "../../../../shared/utils/moverStatus";
 import { padroesAoEntregar } from "../../../../shared/utils/entregaPadroes";
 import { ehNacional, statusEfetivo } from "../../../../shared/utils/compraNacional";
-import { ehCancelado, ERRO_CANCELADO_MOVER } from "../../../../shared/utils/cancelamento";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado, ERRO_CANCELADO_MOVER } from "../../../../shared/utils/cancelamento";
 import { erroStatusDoNacional } from "../../../utils/processoValidation";
 import type { AuthUser } from "../../../../shared/types/auth";
 import type { Processo } from "../../../../shared/types/processo";
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
   }
   // Cancelado é somente leitura (só reativar): nem o "sem mudança" do Nacional passa. A mesma guarda está na condição do UPDATE.
   if (ehCancelado(atual)) {
-    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_MOVER });
+    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_MOVER, data: { code: CODIGO_PROCESSO_CANCELADO } });
   }
   if (atual.updatedAt !== pedido.versao) {
     throw createError({
@@ -106,7 +106,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
   }
   if (resultado.tipo === "cancelado") {
-    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_MOVER });
+    throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_MOVER, data: { code: CODIGO_PROCESSO_CANCELADO } });
   }
   if (resultado.tipo === "versao_desatualizada") {
     throw createError({

@@ -4,7 +4,7 @@ import { lerPedidoReativar, MENSAGEM_VERSAO_DESATUALIZADA, processoOuErro } from
 import { avisarConsultorDeItensNovos } from "../../../utils/notificacoesProcesso";
 import { LIMITE_ATUALIZACOES_POR_PROCESSO } from "../../../../shared/constants/processos";
 import { podeEscrever } from "../../../../shared/utils/permissoesPagina";
-import { erroPodeReativar, erroSemEspacoParaReativar, textoReativacao } from "../../../../shared/utils/cancelamento";
+import { CODIGO_VERSAO_DESATUALIZADA, erroPodeReativar, erroSemEspacoParaReativar, textoReativacao } from "../../../../shared/utils/cancelamento";
 import { dataDaAtualizacaoStatus } from "../../../../shared/utils/moverStatus";
 import type { AuthUser } from "../../../../shared/types/auth";
 import type { Processo } from "../../../../shared/types/processo";
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     throw createError({ statusCode: 409, statusMessage: recusa });
   }
   if (atual.updatedAt !== pedido.versao) {
-    throw createError({ statusCode: 409, statusMessage: MENSAGEM_VERSAO_DESATUALIZADA });
+    throw createError({ statusCode: 409, statusMessage: MENSAGEM_VERSAO_DESATUALIZADA, data: { code: CODIGO_VERSAO_DESATUALIZADA } });
   }
   const semLugar = erroSemEspacoParaReativar(atual.atualizacoes.length, LIMITE_ATUALIZACOES_POR_PROCESSO);
   if (semLugar) {

@@ -2,7 +2,7 @@ import { createError } from "h3";
 import type { AtualizacaoProcesso, NewProcessoDTO, Processo, ProcessoPatchDTO } from "../../shared/types/processo";
 import { MENSAGEM_PROCESSO_JA_CRIADO } from "../../shared/utils/idNovoProcesso";
 import { NUMERO_REMESSA_PADRAO, normalizarNumeroRemessa } from "../../shared/utils/numeroRemessa";
-import { ehCancelado, ERRO_CANCELADO_EDITAR, erroPodeCancelar, erroPodeReativar } from "../../shared/utils/cancelamento";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado, ERRO_CANCELADO_EDITAR, erroPodeCancelar, erroPodeReativar } from "../../shared/utils/cancelamento";
 import { createSupabaseAdminClient } from "./supabaseServerClient";
 import { erro, randomId } from "./storeKit";
 import { colunasDeDTO, montarProcesso, type FollowUpRow } from "./processoMappers";
@@ -112,7 +112,7 @@ export async function patchProcesso(
 
   // Nenhuma linha: não existe (null → 404) ou está cancelada (somente leitura: 409).
   const existente = await getProcesso(id);
-  if (existente && ehCancelado(existente)) throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+  if (existente && ehCancelado(existente)) throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR, data: { code: CODIGO_PROCESSO_CANCELADO } });
   return null;
 }
 

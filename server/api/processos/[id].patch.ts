@@ -35,7 +35,7 @@ import { normalizarNumeroPo } from "../../../shared/utils/numeroPo";
 import { assertPodeResolverMandado, patchTocaAlertaMandado } from "../../utils/processoMandadoAuth";
 import { aplicarEntregaNoPatch } from "../../utils/processoEntrega";
 import { avisarConsultorDeItensNovos } from "../../utils/notificacoesProcesso";
-import { ehCancelado, ERRO_CANCELADO_EDITAR } from "../../../shared/utils/cancelamento";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado, ERRO_CANCELADO_EDITAR } from "../../../shared/utils/cancelamento";
 import { erroDoConsultorEnviado } from "../../utils/consultoresCadastro";
 import type { AuthUser } from "../../../shared/types/auth";
 import type { Processo, ProcessoPatchDTO } from "../../../shared/types/processo";
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
     }
     // Cancelado é somente leitura (só reativar). Toda gravação abaixo leva a mesma guarda na condição do UPDATE (processosStore).
     if (ehCancelado(armazenado)) {
-      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR, data: { code: CODIGO_PROCESSO_CANCELADO } });
     }
     return armazenado;
   }
@@ -256,7 +256,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
           throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
         }
         if (resultado.tipo === "cancelado") {
-          throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+          throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR, data: { code: CODIGO_PROCESSO_CANCELADO } });
         }
         if (resultado.tipo === "versao_desatualizada") {
           throw createError({
@@ -294,7 +294,7 @@ export default defineEventHandler(async (event): Promise<Processo> => {
       throw createError({ statusCode: 404, statusMessage: "Processo não encontrado." });
     }
     if (resultado.tipo === "cancelado") {
-      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR });
+      throw createError({ statusCode: 409, statusMessage: ERRO_CANCELADO_EDITAR, data: { code: CODIGO_PROCESSO_CANCELADO } });
     }
     if (resultado.tipo === "versao_desatualizada") {
       throw createError({

@@ -1,5 +1,5 @@
 import { createError } from "h3";
-import { normalizarMotivoCancelamento } from "../../shared/utils/cancelamento";
+import { CODIGO_VERSAO_DESATUALIZADA, normalizarMotivoCancelamento } from "../../shared/utils/cancelamento";
 import type { AuthUser } from "../../shared/types/auth";
 import type { Processo } from "../../shared/types/processo";
 import type { ResultadoCancelamento } from "./processosStore";
@@ -56,6 +56,6 @@ export function processoOuErro(resultado: ResultadoCancelamento): Processo {
     case "recusado":
       throw createError({ statusCode: 409, statusMessage: resultado.erro });
     case "versao_desatualizada":
-      throw createError({ statusCode: 409, statusMessage: MENSAGEM_VERSAO_DESATUALIZADA });
+      throw createError({ statusCode: 409, statusMessage: MENSAGEM_VERSAO_DESATUALIZADA, data: { code: CODIGO_VERSAO_DESATUALIZADA } });
   }
 }
