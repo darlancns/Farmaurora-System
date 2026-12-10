@@ -1,6 +1,7 @@
 import { useState } from "#app";
 import { MENSAGEM_PROCESSO_JA_CRIADO } from "#shared/utils/idNovoProcesso";
-import { ApiError, apiFetch, deleteTolerant } from "../utils/apiFetch";
+import { CODIGO_PROCESSO_CANCELADO } from "#shared/utils/cancelamento";
+import { ApiError, apiFetch, codigoDoErro, deleteTolerant } from "../utils/apiFetch";
 import {
   ConflitoVersaoError,
   criarGravadorAtualizacoes,
@@ -106,6 +107,12 @@ export function useProcessos() {
         "Erro ao atualizar processo."
       );
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && codigoDoErro(e) === CODIGO_PROCESSO_CANCELADO) {
+        // Cancelado por outra pessoa: não é conflito de versão. A mensagem do servidor ("Processo cancelado. Reative para editar.") segue
+        // para a tela e o processo é recarregado (a lista e o painel passam a mostrar o Cancelado).
+        await recarregarProcesso(id).catch(() => undefined);
+        throw e;
+      }
       if (patch.versao !== undefined && e instanceof ApiError && e.status === 409) throw new ConflitoVersaoError();
       throw e;
     }
@@ -135,6 +142,40 @@ export function useProcessos() {
         body: JSON.stringify(dataEntrega ? { status, versao, dataEntrega } : { status, versao }),
       },
       "Erro ao mover processo."
+    );
+    const index = processos.value.findIndex((p) => p.id === id);
+    if (index !== -1) processos.value[index] = atualizado;
+    return atualizado;
+  }
+
+  // Cancela o processo (POST /api/processos/:id/cancelar). `versao` é o updatedAt que a tela viu; `motivo` já vai normalizado (ou null).
+  // O servidor devolve o processo com o `cancelamento` e a versão nova, que substitui o da lista (sai das abas e do Kanban, entra em
+  // Cancelados). Erros (409 com a mensagem da regra ou da versão, 400 do motivo) vão para quem chamou, como ApiError.
+  async function cancelarProcesso(id: string, versao: string, motivo: string | null): Promise<Processo> {
+    const atualizado = await apiFetch<Processo>(
+      `/api/processos/${id}/cancelar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(motivo ? { versao, motivo } : { versao }),
+      },
+      "Erro ao cancelar processo."
+    );
+    const index = processos.value.findIndex((p) => p.id === id);
+    if (index !== -1) processos.value[index] = atualizado;
+    return atualizado;
+  }
+
+  // Reativa o processo cancelado (POST /api/processos/:id/reativar): ele volta ao status que tinha (nunca foi mexido). Mesmo molde do cancelar.
+  async function reativarProcesso(id: string, versao: string): Promise<Processo> {
+    const atualizado = await apiFetch<Processo>(
+      `/api/processos/${id}/reativar`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ versao }),
+      },
+      "Erro ao reativar processo."
     );
     const index = processos.value.findIndex((p) => p.id === id);
     if (index !== -1) processos.value[index] = atualizado;
@@ -189,7 +230,14 @@ export function useProcessos() {
           "Erro ao atualizar processo."
         );
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) throw new ConflitoVersaoError();
+        if (e instanceof ApiError && e.status === 409) {
+          // Cancelado por outra pessoa: a mensagem do servidor segue para a tela (e o processo é recarregado); só o resto é conflito de versão.
+          if (codigoDoErro(e) === CODIGO_PROCESSO_CANCELADO) {
+            await recarregarProcesso(id).catch(() => undefined);
+            throw e;
+          }
+          throw new ConflitoVersaoError();
+        }
         throw e;
       }
     },
@@ -222,6 +270,8 @@ export function useProcessos() {
     patchProcesso,
     alterarAtualizacoes,
     moverProcesso,
+    cancelarProcesso,
+    reativarProcesso,
     darCienciaPrazoAnvisa,
     recarregarProcesso,
     removeProcesso,

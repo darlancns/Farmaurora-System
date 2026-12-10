@@ -1,8 +1,9 @@
 import { reactive, ref } from "vue";
 import type { Processo, StatusProcesso } from "#shared/types/processo";
+import { CODIGO_PROCESSO_CANCELADO, ehCancelado, ERRO_CANCELADO_MOVER } from "#shared/utils/cancelamento";
 import { rotuloStatus } from "#shared/utils/compraNacional";
 import { hojeBrasilia, parseDataISO } from "#shared/utils/dataBrasilia";
-import { ApiError } from "../utils/apiFetch";
+import { ApiError, codigoDoErro } from "../utils/apiFetch";
 import { getErrorMessage } from "../utils/errorMessages";
 import { createFilaPorChave } from "../utils/filaPorChave";
 import { alvoDeMovimentoValido, statusAtualParaMover, textoConfirmacaoMover } from "../utils/processoKanban";
@@ -50,6 +51,11 @@ export function useMoverProcesso(deps: DependenciasMover) {
 
   function pedir(processo: Processo, para: StatusProcesso): void {
     if (!deps.podeEditar() || movendo.has(processo.id)) return;
+    // Cancelado é somente leitura (só reativar): nem arrastar nem "Mover para…" abrem a confirmação. O aviso é o do servidor.
+    if (ehCancelado(deps.obter(processo.id) ?? processo)) {
+      deps.toast(ERRO_CANCELADO_MOVER);
+      return;
+    }
     if (!alvoDeMovimentoValido(processo, para)) return;
     // Compra Nacional: o status efetivo e os rótulos dela ("de Em andamento para Entregue").
     const de = statusAtualParaMover(processo);
@@ -95,7 +101,16 @@ export function useMoverProcesso(deps: DependenciasMover) {
         deps.toast(`Processo movido para ${rotulo}`);
         anuncio.value = `${processo.paciente} movido para ${rotulo}.`;
       } catch (e) {
-        if (e instanceof ApiError && e.status === 409) {
+        if (e instanceof ApiError && e.status === 409 && codigoDoErro(e) === CODIGO_PROCESSO_CANCELADO) {
+          // Cancelado por outra pessoa: não é conflito de versão. Recarrega (o card sai do quadro) e mostra a mensagem do servidor.
+          try {
+            await deps.recarregar(id);
+          } catch {
+            // sem rede: o aviso abaixo basta
+          }
+          deps.toast(e.message);
+          anuncio.value = e.message;
+        } else if (e instanceof ApiError && e.status === 409) {
           try {
             await deps.recarregar(id);
           } catch {
