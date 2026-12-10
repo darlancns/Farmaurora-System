@@ -95,6 +95,11 @@ export interface FollowUpRow {
   // Campo "Compra" (migração 20261130150000): NOT NULL DEFAULT 'importacao' no banco. Opcional aqui: linha sem a coluna (banco
   // ainda sem a migração, backup antigo, fake dos testes, que não aplica default) é lida como "importacao".
   compra?: TipoCompraProcesso | null;
+  // Cancelamento (migração 20261210175627): 3 colunas NULL. Opcionais: linha sem elas (banco antigo, fake dos testes) = não cancelado.
+  // Só os endpoints /cancelar e /reativar as gravam (colunasDeDTO não as conhece).
+  cancelado_em?: string | null;
+  motivo_cancelamento?: string | null;
+  cancelado_por?: string | null;
   local_entrega: string | null;
   numero_processo: string | null;
   pendencias: string[] | null;
@@ -212,6 +217,18 @@ export function colunasDeDTO(src: ProcessoPatchDTO, opcoes: { parcial?: boolean 
   return col;
 }
 
+// Cancelamento da linha: SÓ existe com cancelado_em preenchido (sem a data o campo some: nunca um objeto vazio, nem com motivo ou "por"
+// soltos). `em` volta em ISO (o timestamptz chega como "...+00:00"); motivo e "por" só com texto.
+function lerCancelamento(row: FollowUpRow): Processo["cancelamento"] {
+  const bruto = row.cancelado_em;
+  if (typeof bruto !== "string" || bruto.trim() === "") return undefined;
+  const t = Date.parse(bruto);
+  const cancelamento: NonNullable<Processo["cancelamento"]> = { em: Number.isNaN(t) ? bruto : new Date(t).toISOString() };
+  if (typeof row.motivo_cancelamento === "string" && row.motivo_cancelamento !== "") cancelamento.motivo = row.motivo_cancelamento;
+  if (typeof row.cancelado_por === "string" && row.cancelado_por !== "") cancelamento.por = row.cancelado_por;
+  return cancelamento;
+}
+
 // Linha do banco → objeto Processo (colunas NULL viram chaves omitidas).
 export function montarProcesso(row: FollowUpRow): Processo {
   const datas: ProcessoDatas = {};
@@ -270,6 +287,9 @@ export function montarProcesso(row: FollowUpRow): Processo {
     processo.pagamentoTransportadora = row.pagamento_transportadora;
   }
   if (isDirProtocolo(row.dir_protocolo)) processo.dirProtocolo = row.dir_protocolo;
+
+  const cancelamento = lerCancelamento(row);
+  if (cancelamento) processo.cancelamento = cancelamento;
 
   if (row.transportadora_nacional_nome != null) {
     const tn: TransportadoraNacional = { nome: row.transportadora_nacional_nome };

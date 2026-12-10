@@ -116,3 +116,35 @@ export function statusAoReativar(processo: Pick<Processo, "status" | "compra">):
     rotulo: rotuloStatus(processo.status, processo.compra),
   };
 }
+
+// ── Somente leitura (as mensagens do 409 dos servidores) ──────────────────────────────────────────────────────
+// O processo cancelado só aceita Reativar, Excluir e baixar documentos. Toda outra gravação é recusada com 409 e uma destas mensagens.
+
+export const ERRO_CANCELADO_MOVER = "Processo cancelado. Reative para mover.";
+export const ERRO_CANCELADO_EDITAR = "Processo cancelado. Reative para editar.";
+export const ERRO_CANCELADO_RESPONDER = "Processo cancelado. Reative para responder.";
+export const ERRO_CANCELADO_CIENCIA = "Processo cancelado. Reative para dar ciência.";
+export const ERRO_CANCELADO_ENVIAR_DOCUMENTO = "Processo cancelado. Reative para enviar documentos.";
+export const ERRO_CANCELADO_APAGAR_DOCUMENTO = "Processo cancelado. Reative para apagar documentos.";
+
+// ── Limite da lista de Atualizações ───────────────────────────────────────────────────────────────────────────
+// Cancelar e reativar acrescentam UMA linha cada. O cancelado é somente leitura (ninguém remove linha dele), então reativar com a lista
+// cheia travaria o processo para sempre: por isso CANCELAR só é aceito se ainda sobrar lugar para a linha do cancelamento E para a da
+// reativação futura (até 198 linhas; com 199 ou mais, remova alguma antes de cancelar).
+
+/** Quantas linhas a lista de Atualizações pode ter ANTES de cancelar (limite - 2). */
+export function maximoDeAtualizacoesParaCancelar(limite: number): number {
+  return limite - 2;
+}
+
+export function erroSemEspacoParaCancelar(quantidade: number, limite: number): string | null {
+  return quantidade > maximoDeAtualizacoesParaCancelar(limite)
+    ? "Este processo atingiu o limite de atualizações. Remova alguma antes de cancelar."
+    : null;
+}
+
+export function erroSemEspacoParaReativar(quantidade: number, limite: number): string | null {
+  return quantidade >= limite
+    ? "Este processo atingiu o limite de atualizações. Remova alguma antes de reativar."
+    : null;
+}
