@@ -199,12 +199,13 @@ async function buscar(termo: string): Promise<void> {
 }
 
 describe("aba Nacional: só na Lista, depois de Entregues, com contador", () => {
-  it("três abas na ordem Em andamento, Entregues, Nacional; os contadores de Importação não contam o Nacional", async () => {
+  it("quatro abas na ordem Em andamento, Entregues, Cancelados, Nacional; os contadores de Importação não contam o Nacional", async () => {
     await montarPagina();
     const abas = [...document.querySelectorAll<HTMLButtonElement>("[id^='tab-']")].map((b) => b.id);
-    expect(abas).toEqual(["tab-andamento", "tab-entregues", "tab-nacional"]);
+    expect(abas).toEqual(["tab-andamento", "tab-entregues", "tab-cancelados", "tab-nacional"]);
     expect(texto("#tab-andamento")).toBe("Em andamento (2)");
     expect(texto("#tab-entregues")).toBe("Entregues (1)");
+    expect(texto("#tab-cancelados")).toBe("Cancelados (0)");
     expect(texto("#tab-nacional")).toBe("Nacional (3)");
   });
 

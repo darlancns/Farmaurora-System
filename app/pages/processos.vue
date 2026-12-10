@@ -35,6 +35,7 @@ import {
   type FiltroMandado,
 } from "../utils/processoListas";
 import { contarProcessosPorPasta } from "../utils/remessaNaLinha";
+import { ehCancelado } from "#shared/utils/cancelamento";
 import { ehNacional } from "#shared/utils/compraNacional";
 import {
   DESTAQUE_PROCESSO_MS,
@@ -57,6 +58,7 @@ import SegmentedControl from "../components/SegmentedControl.vue";
 import ProcessoGroupList from "../components/processos/ProcessoGroupList.vue";
 import ProcessoKanban from "../components/processos/ProcessoKanban.vue";
 import ProcessoPainel from "../components/processos/ProcessoPainel.vue";
+import ProcessoCanceladoList from "../components/processos/ProcessoCanceladoList.vue";
 import ProcessoDeliveredList from "../components/processos/ProcessoDeliveredList.vue";
 import ProcessoNacionalList from "../components/processos/ProcessoNacionalList.vue";
 import ProcessoFiltrosSheet from "../components/processos/ProcessoFiltrosSheet.vue";
@@ -95,12 +97,17 @@ const VISAO_OPTIONS: AppSelectOption<VisaoProcessos>[] = [
 ];
 
 
-// Abas da Lista (no Kanban não há abas). "Nacional" fica com TODOS os processos de compra Nacional (em andamento e
-// entregues); Em andamento e Entregues, só com a Importação. A aba não é lembrada: recarregar volta para Em andamento.
-type Tab = "andamento" | "entregues" | "nacional";
+// Abas da Lista (no Kanban não há abas), na ordem Em andamento | Entregues | Cancelados | Nacional. "Cancelados" fica com TODO
+// processo cancelado (Importação ou Nacional: o cancelado vem primeiro); "Nacional", com os Nacional não cancelados (em andamento e
+// entregues); Em andamento e Entregues, só com a Importação não cancelada. A aba não é lembrada: recarregar volta para Em andamento.
+type Tab = "andamento" | "entregues" | "cancelados" | "nacional";
 const activeTab = ref<Tab>("andamento");
 // A aba Nacional está à vista? (só na Lista)
 const naAbaNacional = computed<boolean>(() => !mostrarKanban.value && activeTab.value === "nacional");
+// A aba Cancelados está à vista? (só na Lista)
+const naAbaCancelados = computed<boolean>(() => !mostrarKanban.value && activeTab.value === "cancelados");
+// Nacional e Cancelados só usam Empresa, Responsável e a busca: Status, Cotações ASD e Mandado não aparecem, não valem e não contam.
+const naAbaSoEmpresaResponsavel = computed<boolean>(() => naAbaNacional.value || naAbaCancelados.value);
 
 const searchQuery = ref("");
 // Lido por leitor de tela (aria-label) e no balão do mouse (title): o texto de ajuda da caixa é curto, a lista completa fica aqui.
@@ -116,10 +123,10 @@ const mandadoFilter = ref<FiltroMandado>("");
 // Abaixo de lg os 4 selects moram no bottom sheet (ProcessoFiltrosSheet), aberto
 // pelo ícone ao lado da busca; a bolinha do ícone conta quantos estão ativos.
 const showFiltros = ref(false);
-// No Kanban o filtro Status não existe (cada status é uma coluna): não aparece, não conta na bolinha e não filtra. Na aba
-// Nacional só Empresa e Responsável valem (Status, Cotações ASD e Mandado não se aplicam ao Nacional): só eles contam.
+// No Kanban o filtro Status não existe (cada status é uma coluna): não aparece, não conta na bolinha e não filtra. Nas abas
+// Nacional e Cancelados só Empresa e Responsável valem (Status, Cotações ASD e Mandado não se aplicam a elas): só eles contam.
 const filtrosAtivos = computed<number>(() =>
-  (naAbaNacional.value
+  (naAbaSoEmpresaResponsavel.value
     ? [empresaFilter.value, responsavelFilter.value]
     : [
         mostrarKanban.value ? "" : statusFilter.value,
@@ -163,33 +170,38 @@ function filtrarImportacao(list: Processo[]): Processo[] {
   return filtrarPorMandado(list, mandadoFilter.value);
 }
 
-// As três abas: o Nacional SÓ na aba Nacional; Em andamento e Entregues só com a Importação (separarListasComNacional).
+// As quatro abas: o cancelado SÓ na aba Cancelados; o Nacional não cancelado SÓ na aba Nacional; Em andamento e Entregues só com a
+// Importação não cancelada (separarListasComNacional).
 const listas = computed(() => separarListasComNacional(filtradosComuns.value));
 
-// A Importação visível com todos os filtros, na ordem do servidor: o que o Kanban mostra (sem nenhum Nacional nas colunas nem
-// nos contadores) e o que conta como "visível" ao ir até um processo.
+// A Importação não cancelada visível com todos os filtros, na ordem do servidor: o que o Kanban mostra (sem nenhum Nacional nem
+// cancelado nas colunas e nos contadores) e o que conta como "visível" ao ir até um processo.
 const filteredProcessos = computed<Processo[]>(() =>
-  filtrarImportacao(filtradosComuns.value.filter((p) => !ehNacional(p))),
+  filtrarImportacao(filtradosComuns.value.filter((p) => !ehNacional(p) && !ehCancelado(p))),
 );
 
 // "Remessa N" na linha: N > 1 OU pasta repetida. A contagem por pasta usa TODOS os processos carregados (Andamento +
 // Entregues), nunca a lista filtrada pela busca/filtros — ver utils/remessaNaLinha.ts.
 const contagemPasta = computed(() => contarProcessosPorPasta(processos.value));
 
-// O filtro "Mandado de Segurança" só existe se ao menos um processo VISÍVEL de Importação tem MS (o consultor: um processo
-// dele); um Nacional com MS herdado não o faz aparecer. Se a opção sumir (alguém apagou o último MS) com o filtro ligado, ele
+// O filtro "Mandado de Segurança" só existe se ao menos um processo VISÍVEL de Importação, não cancelado, tem MS (o consultor: um
+// processo dele); um Nacional ou um cancelado com MS não o faz aparecer. Se a opção sumir (alguém apagou o último MS) com o filtro ligado, ele
 // volta para "todos" — nada fica escondido por um filtro que não está mais na tela.
-const mostrarFiltroMandado = computed(() => haProcessoComMs(processosDoEscopo.value.filter((p) => !ehNacional(p))));
+const mostrarFiltroMandado = computed(() =>
+  haProcessoComMs(processosDoEscopo.value.filter((p) => !ehNacional(p) && !ehCancelado(p))),
+);
 watch(mostrarFiltroMandado, (mostra) => {
   if (!mostra) mandadoFilter.value = "";
 });
-// Na tela: além de existir, o filtro não aparece na aba Nacional (não se aplica a ela).
-const mostrarControleMandado = computed(() => mostrarFiltroMandado.value && !naAbaNacional.value);
+// Na tela: além de existir, o filtro não aparece nas abas Nacional e Cancelados (não se aplica a elas).
+const mostrarControleMandado = computed(() => mostrarFiltroMandado.value && !naAbaSoEmpresaResponsavel.value);
 
 const andamentoList = computed(() => filtrarImportacao(listas.value.andamento));
 const entregueList = computed(() => filtrarImportacao(listas.value.entregues));
 // Aba Nacional: só Empresa, Responsável e a busca.
 const nacionalList = computed(() => listas.value.nacional);
+// Aba Cancelados: só Empresa, Responsável e a busca (que também acha pelo motivo e por "cancelado"). Já na ordem da aba.
+const canceladoList = computed(() => listas.value.cancelados);
 
 // Abertura automática ao buscar: só os grupos com resultado (nenhum processo abre sozinho). O estado vive na página
 // (trocar de aba não perde nada); ao apagar a busca volta ao que estava antes de digitar. Ver utils/processoBusca.ts.
@@ -250,8 +262,12 @@ async function irParaProcessoNoKanban(id: string): Promise<void> {
 
 async function irParaProcesso(id: string): Promise<void> {
   if (mostrarKanban.value) return irParaProcessoNoKanban(id);
-  // Visíveis: a Importação depois de todos os filtros e a aba Nacional (só Empresa, Responsável e busca).
-  const plano = planejarFocoProcesso(processos.value, [...filteredProcessos.value, ...nacionalList.value], id);
+  // Visíveis: a Importação depois de todos os filtros e as abas Nacional e Cancelados (só Empresa, Responsável e busca).
+  const plano = planejarFocoProcesso(
+    processos.value,
+    [...filteredProcessos.value, ...nacionalList.value, ...canceladoList.value],
+    id,
+  );
   limparQueryProcesso();
   if (!plano) {
     if (!error.value) showToast("Processo não encontrado.");
@@ -279,7 +295,8 @@ async function irParaProcesso(id: string): Promise<void> {
   const linha =
     document.getElementById(`processo-row-${id}`) ??
     document.getElementById(`processo-delivered-${id}`) ??
-    document.getElementById(`processo-nacional-${id}`);
+    document.getElementById(`processo-nacional-${id}`) ??
+    document.getElementById(`processo-cancelado-${id}`);
   linha?.scrollIntoView({ block: "center", behavior: "smooth" });
   destacarPorUmTempo(id);
   painelId.value = id;
@@ -620,7 +637,7 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
 
       <template #tabs>
         <!-- No Kanban não há abas: Entregue é uma coluna, com todos os entregues.
-             Abaixo de lg as três abas dividem a largura em partes iguais e não cabem numa linha só (320 a 390px): o respiro
+             Abaixo de lg as quatro abas dividem a largura em partes iguais e não cabem numa linha só (320 a 390px): o respiro
              lateral cai para 4px (nenhuma palavra é cortada; o número pode ir para a 2ª linha) e "Em andamento" vira
              "Andamento" (o "Em" some só na tela; o texto do botão continua "Em andamento (N)"). No desktop, como sempre. -->
         <div v-if="!mostrarKanban" class="mb-3.5 flex gap-0 border-b border-hairline lg:gap-1">
@@ -642,7 +659,18 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
           >
             Entregues ({{ entregueList.length }})
           </button>
-          <!-- Nacional: TODOS os processos de compra Nacional (em andamento e entregues). Só Empresa, Responsável e a busca
+          <!-- Cancelados: TODO processo cancelado (Importação ou Nacional). Só Empresa, Responsável e a busca valem para ela (e
+               para o contador). -->
+          <button
+            id="tab-cancelados"
+            type="button"
+            class="min-w-0 flex-1 border-b-[3px] px-1 py-2 text-[13.5px] font-semibold transition-colors max-lg:min-h-11 lg:flex-[0_1_auto] lg:border-b-2 lg:px-3.5"
+            :class="activeTab === 'cancelados' ? 'border-accent-dark text-accent-dark' : 'border-transparent text-ink-soft hover:text-ink'"
+            @click="activeTab = 'cancelados'"
+          >
+            Cancelados ({{ canceladoList.length }})
+          </button>
+          <!-- Nacional: os processos de compra Nacional NÃO cancelados (em andamento e entregues). Só Empresa, Responsável e a busca
                valem para ela (e para o contador). -->
           <button
             id="tab-nacional"
@@ -690,6 +718,13 @@ async function handlePatch(id: string, patch: Partial<NewProcessoDTO>): Promise<
       @edit="openEditForm"
       @delete="handleDelete"
       @patch="handlePatch"
+    />
+    <ProcessoCanceladoList
+      v-else-if="activeTab === 'cancelados'"
+      :processos="canceladoList"
+      :foco-id="focoId"
+      :selecionado-id="selecionadoId"
+      @abrir="abrirPainel"
     />
     <ProcessoNacionalList
       v-else
