@@ -611,12 +611,16 @@ describe("Kanban", () => {
 
   it("o card abre a barra e o 'Cancelar processo' tira o card do quadro; a barra segue aberta como cancelada", async () => {
     await montarPagina();
-    expect($("#processo-card-i1")).not.toBeNull();
+    expect($("#kanban-coluna-desembaraco #processo-card-i1")).not.toBeNull();
+    expect($("#kanban-coluna-cancelado #processo-card-i1")).toBeNull();
     await clicar("#processo-card-i1");
     expect($("#processo-painel-i1")).not.toBeNull();
     await clicar("#btn-painel-cancelar");
     await clicar("#btn-cancelar-confirmar");
-    expect($("#processo-card-i1")).toBeNull();
+    // Etapa 7: o card sai da coluna do fluxo e passa a ficar na 6ª coluna, Cancelado (uma só vez, no quadro).
+    expect($("#kanban-coluna-desembaraco #processo-card-i1")).toBeNull();
+    expect($("#kanban-coluna-cancelado #processo-card-i1")).not.toBeNull();
+    expect(document.querySelectorAll("#processo-card-i1")).toHaveLength(1);
     expect($("#processo-painel-i1")).not.toBeNull();
     expect($("#painel-cancelado")).not.toBeNull();
     expect($("#btn-painel-reativar")).not.toBeNull();
@@ -631,7 +635,10 @@ describe("Kanban", () => {
     await clicar("#btn-painel-fechar");
     await esperarFoco();
     expect(document.activeElement).not.toBeNull();
-    expect($("#processo-card-i1")).toBeNull();
+    // Etapa 7: o card não volta à coluna do fluxo; fica só na coluna Cancelado.
+    expect($("#kanban-coluna-desembaraco #processo-card-i1")).toBeNull();
+    expect($("#kanban-coluna-cancelado #processo-card-i1")).not.toBeNull();
+    expect(document.querySelectorAll("#processo-card-i1")).toHaveLength(1);
     expect(erros).not.toHaveBeenCalled();
   });
 
