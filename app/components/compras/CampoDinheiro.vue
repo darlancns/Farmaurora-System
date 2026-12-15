@@ -1,26 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "#shared/constants/compra";
-import { MOEDA_SIMBOLO } from "#shared/constants/pagamentos";
-import type { Moeda } from "#shared/types/Pagamento";
+import { COMPRA_MOEDA_PADRAO, COMPRA_MOEDA_SIMBOLO, isMoedaCompra } from "#shared/constants/compra";
+import type { MoedaCompra } from "#shared/types/compra";
 import { dinheiroDoTexto, dinheiroParaTexto } from "../../utils/comprasDinheiro";
 import { formatInvoiceAmountBR } from "../../utils/formatters";
 import { INPUT_MONO_CLASS } from "../../utils/processoFormClasses";
 
-// Campo de dinheiro (mono), com o símbolo da moeda da compra ("US$" ou "€") como prefixo DENTRO do campo (só decoração: não entra no valor nem no nome acessível): o texto digitado fica no campo (nada de reescrever enquanto se digita) e o valor sai como número
+// Campo de dinheiro (mono), com o símbolo da moeda da compra ("US$", "€" ou "¥") como prefixo DENTRO do campo (só decoração: não entra no valor nem no nome acessível): o texto digitado fica no campo (nada de reescrever enquanto se digita) e o valor sai como número
 // ou null. Vazio = null; "0" = 0. Ao sair do campo o texto vira "1.234,50". Colar "$8,550.00" ou "8.550,00" funciona. Trocar a moeda troca só o símbolo: o texto e o valor ficam como estão.
 const props = defineProps<{
   modelValue: number | null;
   id: string;
   /** Ausente ou desconhecida: "USD". */
-  moeda?: Moeda;
+  moeda?: MoedaCompra;
   disabled?: boolean;
   ariaLabel?: string;
 }>();
 
 const emit = defineEmits<{ "update:modelValue": [valor: number | null] }>();
 
-const simbolo = computed(() => MOEDA_SIMBOLO[isMoedaCompra(props.moeda) ? props.moeda : COMPRA_MOEDA_PADRAO]);
+const simbolo = computed(() => COMPRA_MOEDA_SIMBOLO[isMoedaCompra(props.moeda) ? props.moeda : COMPRA_MOEDA_PADRAO]);
 
 const texto = ref(dinheiroParaTexto(props.modelValue));
 

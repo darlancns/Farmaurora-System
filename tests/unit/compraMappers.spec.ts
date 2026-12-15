@@ -238,15 +238,17 @@ describe("a compra", () => {
     expect(montarCompra(compraRow({ numero_ordens: "4" }), []).numeroOrdens).toBe(4);
   });
 
-  it("moeda: 'USD' e 'EUR' passam como vieram, e os valores são os mesmos nas duas (nada é convertido)", () => {
+  it("moeda: 'USD', 'EUR' e 'JPY' passam como vieram, e os valores são os mesmos nas três (nada é convertido)", () => {
     const dolar = montarCompra(compraRow({ moeda: "USD", frete: "150.00", frete_real: "140.50" }), [itemRow()]);
     const euro = montarCompra(compraRow({ moeda: "EUR", frete: "150.00", frete_real: "140.50" }), [itemRow()]);
-    expect([dolar.moeda, euro.moeda]).toEqual(["USD", "EUR"]);
+    const iene = montarCompra(compraRow({ moeda: "JPY", frete: "150.00", frete_real: "140.50" }), [itemRow()]);
+    expect([dolar.moeda, euro.moeda, iene.moeda]).toEqual(["USD", "EUR", "JPY"]);
     expect(euro).toEqual({ ...dolar, moeda: "EUR" });
+    expect(iene).toEqual({ ...dolar, moeda: "JPY" });
   });
 
   it("moeda ausente (linha sem a coluna), null ou desconhecida vira 'USD'", () => {
-    for (const lixo of [null, undefined, "", "eur", "GBP", " EUR", 1]) expect(montarCompra(compraRow({ moeda: lixo as never }), []).moeda, String(lixo)).toBe("USD");
+    for (const lixo of [null, undefined, "", "eur", "jpy", "GBP", " EUR", " JPY", "¥", 1]) expect(montarCompra(compraRow({ moeda: lixo as never }), []).moeda, String(lixo)).toBe("USD");
     const semColuna = compraRow();
     delete (semColuna as Partial<CompraRow>).moeda;
     expect(montarCompra(semColuna, []).moeda).toBe("USD");

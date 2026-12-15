@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { Compra, MudancasCompra } from "#shared/types/compra";
-import type { Moeda } from "#shared/types/Pagamento";
+import type { Compra, MoedaCompra, MudancasCompra } from "#shared/types/compra";
 import { atualizarItem } from "#shared/utils/compraForm";
 import type { OpcoesFormulario } from "../../utils/comprasOpcoes";
 import CampoDinheiro from "./CampoDinheiro.vue";
@@ -18,7 +17,7 @@ const props = defineProps<{ compra: Compra; desabilitado: boolean; opcoes: Opcoe
 const emit = defineEmits<{ alterar: [mudancas: MudancasCompra] }>();
 
 const atualizar = (id: string, mudancas: Partial<Compra["itens"][number]>): void => emit("alterar", { itens: atualizarItem(props.compra.itens, id, mudancas) });
-const trocarMoeda = (moeda: Moeda): void => emit("alterar", { moeda });
+const trocarMoeda = (moeda: MoedaCompra): void => emit("alterar", { moeda });
 </script>
 
 <template>

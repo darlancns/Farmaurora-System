@@ -1,7 +1,6 @@
 import { CODIGO_NUMERO_JA_EXISTE, COMPRA_LISTA_POR_PAGINA, COMPRA_MOEDA_PADRAO } from "../../shared/constants/compra";
 import { EMPRESAS_PROCESSO } from "../../shared/constants/processos";
-import type { Compra, CompraBusca, CompraDaLista, CompraEstado, CamposCompraEditaveis, ItemCompraEstado, ListaCompras, StatusPreCadastro, TotaisDaLista } from "../../shared/types/compra";
-import type { Moeda } from "../../shared/types/Pagamento";
+import type { Compra, CompraBusca, CompraDaLista, CompraEstado, CamposCompraEditaveis, ItemCompraEstado, ListaCompras, MoedaCompra, StatusPreCadastro, TotaisDaLista } from "../../shared/types/compra";
 import { compararDaLista, type OrdemDaLista } from "../../shared/utils/compraLista";
 import { descricaoDaCompra } from "../../shared/utils/compraMes";
 import { compararCompraBusca } from "../../shared/utils/compraParaBusca";
@@ -299,7 +298,7 @@ export async function listarComprasParaBusca(): Promise<CompraBusca[]> {
 
 // ── Criar, duplicar, cancelar ────────────────────────────────────────────────────────────────────────────────
 
-function linhaNova(id: string, agora: string, por: string, responsavel: string, moeda: Moeda): Omit<CompraRow, "ano_mes" | "sequencia"> {
+function linhaNova(id: string, agora: string, por: string, responsavel: string, moeda: MoedaCompra): Omit<CompraRow, "ano_mes" | "sequencia"> {
   return {
     id,
     cancelada: false,
@@ -346,7 +345,7 @@ export interface EntradaNovaCompra {
 
 /** Só a compra NOVA escolhe a moeda: a duplicada leva a da original. */
 export interface EntradaCriarCompra extends EntradaNovaCompra {
-  moeda?: Moeda;
+  moeda?: MoedaCompra;
 }
 
 /**

@@ -1,8 +1,7 @@
 import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../../shared/constants/compra";
 import { BRANDS_MEDICAMENTO, EMPRESAS_PROCESSO } from "../../shared/constants/processos";
-import type { Compra, CompraBusca, CompraDaLista, ItemCompra, ItemCompraEstado, StatusPreCadastro } from "../../shared/types/compra";
+import type { Compra, CompraBusca, CompraDaLista, ItemCompra, ItemCompraEstado, MoedaCompra, StatusPreCadastro } from "../../shared/types/compra";
 import type { MomentoPagamentoResumo } from "../../shared/types/compraResumo";
-import type { Moeda } from "../../shared/types/Pagamento";
 import type { BrandMedicamento, EmpresaProcesso } from "../../shared/types/processo";
 import { itemDaLista } from "../../shared/utils/compraLista";
 import { compraParaBusca } from "../../shared/utils/compraParaBusca";
@@ -108,8 +107,8 @@ const brandDe = (v: string | null): BrandMedicamento | "" => ((BRANDS_MEDICAMENT
 /** A empresa da compra: EMPRESAS_PROCESSO (o banco tem check); fora disso, a primeira (FARMAURORA, o padrão da coluna). */
 const empresaDe = (v: string | null): EmpresaProcesso => ((EMPRESAS_PROCESSO as readonly string[]).includes(v ?? "") ? (v as EmpresaProcesso) : EMPRESAS_PROCESSO[0]!);
 
-/** A moeda da compra (o banco tem check); ausente ou desconhecida vira "USD", o padrão da coluna. */
-const moedaDe = (v: string | null | undefined): Moeda => (isMoedaCompra(v) ? v : COMPRA_MOEDA_PADRAO);
+/** A moeda da compra (o banco tem check); ausente ou desconhecida vira "USD", o padrão da coluna (JPY passa). */
+const moedaDe = (v: string | null | undefined): MoedaCompra => (isMoedaCompra(v) ? v : COMPRA_MOEDA_PADRAO);
 
 /** "Ordens": um inteiro >= 1 (a coluna tem check); lixo vira 1. */
 function numeroOrdensDe(v: number | string | null): number {

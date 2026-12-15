@@ -17,9 +17,8 @@ import {
   COMPRA_VALOR_MAX,
   isMoedaCompra,
 } from "../constants/compra";
-import type { Moeda } from "../types/Pagamento";
 import type { BrandMedicamento } from "../types/processo";
-import type { CamposCompraEditaveis, CompraEstado, ItemCompraEstado, NovaCompraDTO } from "../types/compra";
+import type { CamposCompraEditaveis, CompraEstado, ItemCompraEstado, MoedaCompra, NovaCompraDTO } from "../types/compra";
 import type { MomentoPagamentoResumo } from "../types/compraResumo";
 import { chaveCadastro } from "./cadastroNome";
 import { validarNovoCadastro } from "./cadastroValidacao";
@@ -84,10 +83,10 @@ export function validarDinheiroCompra(v: unknown, rotulo: string): ResultadoComp
   return ok(Math.round(v * 100) / 100);
 }
 
-export const MOEDA_DA_COMPRA_ERRO = 'Moeda inválida: use "USD" ou "EUR".';
+export const MOEDA_DA_COMPRA_ERRO = 'Moeda inválida: use "USD", "EUR" ou "JPY".';
 
-/** A moeda: SÓ "USD" ou "EUR" exatos. Nada é aparado nem convertido, e null, vazio ou "usd" são recusados. "Ausente" é decidido por quem chama. */
-export function validarMoedaCompra(v: unknown): ResultadoCompra<Moeda> {
+/** A moeda: SÓ "USD", "EUR" ou "JPY" exatos. Nada é aparado nem convertido, e null, vazio ou "usd" são recusados. "Ausente" é decidido por quem chama. */
+export function validarMoedaCompra(v: unknown): ResultadoCompra<MoedaCompra> {
   return isMoedaCompra(v) ? ok(v) : falha(MOEDA_DA_COMPRA_ERRO);
 }
 

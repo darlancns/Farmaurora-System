@@ -2,7 +2,7 @@ import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../constants/compra";
 import { BLOCOS_DA_COMPRA, TEXTOS_RESUMO as T, type BlocoDaCompra } from "../constants/compraResumo";
 import { MOEDA_SIMBOLO } from "../constants/pagamentos";
 import { isBrandMedicamento, MODAL_COURIER_SIMPLES, ROTULOS_BRAND_MEDICAMENTO } from "../constants/processos";
-import type { Compra, DespachanteCadastroResumo } from "../types/compra";
+import type { Compra, DespachanteCadastroResumo, MoedaCompra } from "../types/compra";
 import type {
   BlocoDoResumo,
   CompraResumoEntrada,
@@ -12,7 +12,6 @@ import type {
   ModoResumo,
   ValorOpcionalResumo,
 } from "../types/compraResumo";
-import type { Moeda } from "../types/Pagamento";
 import { chaveCadastro } from "./cadastroNome";
 import { formatarValorMonetario } from "./formatarMoeda";
 
@@ -47,7 +46,7 @@ export function nomeDoMes(mes: number): string {
  * "US$ 1.234,56" no dólar e "€ 1.234,56 Euros" no euro (o MESMO número, pelo formatador de dinheiro do app: nada é convertido); "" quando o
  * valor é vazio (null, undefined ou NaN). Moeda desconhecida sai como dólar.
  */
-export function formatarValorResumo(valor: ValorOpcionalResumo, moeda: Moeda): string {
+export function formatarValorResumo(valor: ValorOpcionalResumo, moeda: MoedaCompra): string {
   if (typeof valor !== "number" || !Number.isFinite(valor)) return "";
   const numero = formatarValorMonetario(valor);
   return moeda === "EUR" ? `${MOEDA_SIMBOLO.EUR} ${numero} ${T.sufixoEuro}` : `${MOEDA_SIMBOLO.USD} ${numero}`;

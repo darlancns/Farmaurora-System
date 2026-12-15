@@ -6,8 +6,13 @@
 // colidir com `Medicamento` (processo.ts) nem com `MedicamentoCadastro` (Cadastro.ts).
 
 import type { MomentoPagamentoResumo } from "./compraResumo";
-import type { Moeda } from "./Pagamento";
 import type { BrandMedicamento, EmpresaProcesso } from "./processo";
+
+/**
+ * A moeda de uma COMPRA: dólar, euro ou iene. Tipo PRÓPRIO de Compras (o `Moeda` de Pagamentos continua só USD e EUR e não muda): a coluna
+ * `compras.moeda` e a CHECK compras_moeda_check aceitam estes três valores.
+ */
+export type MoedaCompra = "USD" | "EUR" | "JPY";
 
 /** Um medicamento da compra. */
 export interface ItemCompra {
@@ -57,8 +62,8 @@ export interface Compra {
   empresa: EmpresaProcesso;
   /** Quantas ordens a compra tem (só um número: de 1 a COMPRA_MAX_ORDENS). */
   numeroOrdens: number;
-  /** A moeda de TODOS os valores da compra (os dos itens, o frete e o frete real): "USD" ou "EUR". */
-  moeda: Moeda;
+  /** A moeda de TODOS os valores da compra (os dos itens, o frete e o frete real): "USD", "EUR" ou "JPY". */
+  moeda: MoedaCompra;
   frete: number | null;
   freteReal: number | null;
   paciente: string;
@@ -151,7 +156,7 @@ export interface CompraBusca {
   cancelada: boolean;
   numeroOrdens: number;
   /** A moeda da compra: só serve à busca (o resultado não a mostra). */
-  moeda: Moeda;
+  moeda: MoedaCompra;
   /** A versão (updated_at, ISO UTC). NÃO serve de chave de cache: o rename de consultor muda a compra sem mudá-la. */
   atualizadoEm: string;
   paciente: string;
@@ -211,7 +216,7 @@ export interface CompraSalvarDTO {
   empresa?: EmpresaProcesso;
   numeroOrdens?: number;
   /** Ausente = não muda (uma aba aberta de antes deste campo não o manda). */
-  moeda?: Moeda;
+  moeda?: MoedaCompra;
   frete?: number | null;
   freteReal?: number | null;
   paciente?: string;
@@ -269,7 +274,7 @@ export interface CamposCompraEditaveis {
   cia: string;
   empresa: EmpresaProcesso;
   numeroOrdens: number;
-  moeda: Moeda;
+  moeda: MoedaCompra;
   frete: number | null;
   freteReal: number | null;
   paciente: string;
@@ -413,5 +418,5 @@ export interface NovaCompraDTO {
   sequencia: number;
   anoMes?: string;
   /** SÓ no POST /api/compras (sem ela, "USD"). O /duplicar a recusa: a cópia leva a moeda da original. */
-  moeda?: Moeda;
+  moeda?: MoedaCompra;
 }

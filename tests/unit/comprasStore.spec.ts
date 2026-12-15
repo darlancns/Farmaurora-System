@@ -223,7 +223,7 @@ describe("criarCompra — o número do mês", () => {
   });
 });
 
-describe("moeda da compra (USD | EUR)", () => {
+describe("moeda da compra (USD | EUR | JPY)", () => {
   const moedasNoBanco = (): unknown[] => fake.linhas("compras").map((r) => r.moeda);
 
   it("a compra nova nasce em 'USD' (na linha gravada e na resposta), mesmo depois de uma compra em euro", async () => {
@@ -249,6 +249,37 @@ describe("moeda da compra (USD | EUR)", () => {
     const dolar = (await salvarCompra(c.id, estado(euro, undefined, { moeda: "USD" }), "Cris"))!;
     expect(dolar.moeda).toBe("USD");
     expect(numeros(dolar)).toEqual(numeros(comValores));
+  });
+
+  it("o iene: criar em JPY grava 'JPY', salvar troca de e para JPY sem converter nem arredondar, e um valor de ¥ 150.000.000,00 volta igual", async () => {
+    const c = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "JPY" });
+    expect(c.moeda).toBe("JPY");
+    expect(moedasNoBanco()).toEqual(["JPY"]);
+    const grande = (await salvarCompra(c.id, estado(c, [item("itm_000001", "TESTE MED A", { valorUnitario: 150_000_000, valorReal: 30_000_000.5 })], { frete: 15_000_000, freteReal: 0.01 }), "Cris"))!;
+    const numeros = (x: Compra): unknown => [x.frete, x.freteReal, ...x.itens.map((i) => [i.valorUnitario, i.valorReal])];
+    expect(grande.moeda).toBe("JPY");
+    expect(numeros(grande)).toEqual([15_000_000, 0.01, [150_000_000, 30_000_000.5]]);
+    const dolar = (await salvarCompra(c.id, estado(grande, undefined, { moeda: "USD" }), "Cris"))!;
+    expect([dolar.moeda, numeros(dolar)]).toEqual(["USD", numeros(grande)]);
+    const iene = (await salvarCompra(c.id, estado(dolar, undefined, { moeda: "JPY" }), "Cris"))!;
+    expect([iene.moeda, numeros(iene)]).toEqual(["JPY", numeros(grande)]);
+    const euro = (await salvarCompra(c.id, estado(iene, undefined, { moeda: "EUR" }), "Cris"))!;
+    expect([euro.moeda, numeros(euro)]).toEqual(["EUR", numeros(grande)]);
+  });
+
+  it("salvar SEM a moeda (aba aberta de antes do campo) não altera o iene", async () => {
+    const c = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "JPY" });
+    const salva = (await salvarCompra(c.id, estado(c, [item("itm_000001")], { paciente: "PACIENTE TESTE" }), "Cris"))!;
+    expect(salva.moeda).toBe("JPY");
+    expect(moedasNoBanco()).toEqual(["JPY"]);
+  });
+
+  it("duplicar uma compra em iene COPIA 'JPY'; a original não muda; cancelar não mexe na moeda", async () => {
+    const original = await criarCompraDoStore("Cris", { sequencia: 1, moeda: "JPY" });
+    const copia = (await duplicarCompra(original.id, "Cris", 2))!;
+    expect(copia.moeda).toBe("JPY");
+    expect(moedasNoBanco()).toEqual(["JPY", "JPY"]);
+    expect((await cancelarCompra(original.id, "Cris"))!.moeda).toBe("JPY");
   });
 
   it("salvar SEM a moeda (aba aberta de antes do campo) não a altera", async () => {

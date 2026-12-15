@@ -81,12 +81,15 @@ describe("Nº da compra (sequencia): inteiro de 1 a 9999, editável", () => {
   });
 });
 
-const ERRO_DA_MOEDA = 'Moeda inválida: use "USD" ou "EUR".';
-// Tudo o que NÃO é exatamente "USD" ou "EUR": nada é aparado, convertido para maiúsculas nem tratado como "vazio".
-const MOEDAS_RUINS: unknown[] = [null, "", "  ", "usd", "eur", "Eur", " USD", "USD ", "EUR\n", "GBP", "BRL", "US$", "€", "euro", "dolar", 0, 1, true, false, [], ["EUR"], {}];
+const ERRO_DA_MOEDA = 'Moeda inválida: use "USD", "EUR" ou "JPY".';
+// Tudo o que NÃO é exatamente "USD", "EUR" ou "JPY": nada é aparado, convertido para maiúsculas nem tratado como "vazio".
+const MOEDAS_RUINS: unknown[] = [
+  null, "", "  ", "usd", "eur", "Eur", "jpy", "Jpy", " JPY", "JPY ", "JPY\n", " USD", "USD ", "EUR\n", "GBP", "BRL", "CNY", "US$", "€", "¥", "euro", "iene", "yen", "dolar",
+  0, 1, true, false, [], ["EUR"], ["JPY"], {},
+];
 
-describe("moeda no salvamento (PATCH): só 'USD' ou 'EUR' exatos", () => {
-  it.each(["USD", "EUR"])("%s vai para `campos`", (moeda) => {
+describe("moeda no salvamento (PATCH): só 'USD', 'EUR' ou 'JPY' exatos", () => {
+  it.each(["USD", "EUR", "JPY"])("%s vai para `campos`", (moeda) => {
     expect(valorDe(base({ moeda })).campos).toEqual({ moeda });
   });
 
@@ -201,6 +204,28 @@ describe("dinheiro (numeric(14,2): >= 0, 2 casas)", () => {
     expect(v(Number.POSITIVE_INFINITY)).toMatchObject({ ok: false });
     expect(v(COMPRA_VALOR_MAX + 1)).toMatchObject({ ok: false });
     expect(v({})).toMatchObject({ ok: false });
+  });
+
+  // O TETO é o da coluna (numeric(14,2): 999.999.999.999,99), já muito acima do iene (~150× o dólar): o iene NÃO precisa de teto próprio, e o teto
+  // não depende da moeda (a validação do valor nem recebe a moeda). Estes números são os do pedido: US$ 201.341 ≈ ¥ 30 milhões; frete US$ 99.000 ≈ ¥ 15 milhões.
+  it("o teto é o da coluna, igual para dólar, euro e iene: valores em iene de dezenas de milhões passam, e um centavo acima do teto é recusado", () => {
+    expect(COMPRA_VALOR_MAX).toBe(999999999999.99);
+    for (const iene of [30_000_000, 15_000_000.5, 150_000_000, 99_999_999_999.99, COMPRA_VALOR_MAX]) {
+      expect(validarDinheiroCompra(iene, "Valor"), String(iene)).toEqual({ ok: true, valor: iene });
+    }
+    expect(validarDinheiroCompra(COMPRA_VALOR_MAX + 0.01, "Valor")).toMatchObject({ ok: false, erro: "Valor é grande demais." });
+  });
+
+  it.each(["USD", "EUR", "JPY"])("no salvamento, com a moeda %s: ¥ 150.000.000,00 passa em todas as linhas de valor e o teto é o mesmo", (moeda) => {
+    const itens = [item({ valorUnitario: 150_000_000, valorReal: 30_000_000 })];
+    expect(valorDe(base({ moeda, frete: 15_000_000, freteReal: 15_000_000, itens })).campos).toMatchObject({ moeda, frete: 15_000_000, freteReal: 15_000_000 });
+    expect(erroDe(base({ moeda, frete: COMPRA_VALOR_MAX + 1 }))).toBe("Frete é grande demais.");
+    expect(erroDe(base({ moeda, itens: [item({ valorUnitario: COMPRA_VALOR_MAX + 1 })] }))).toBe("Medicamento 1: valor unitário é grande demais.");
+  });
+
+  it("só valor, sem a moeda no corpo (PATCH de um valor com a moeda já gravada): o mesmo teto, porque o teto não depende da moeda", () => {
+    expect(valorDe(base({ frete: 15_000_000 })).campos).toEqual({ frete: 15_000_000 });
+    expect(erroDe(base({ frete: COMPRA_VALOR_MAX + 1 }))).toBe("Frete é grande demais.");
   });
 
   it("0.1 + 0.2 (ponto flutuante) conta como 2 casas", () => {
@@ -415,7 +440,7 @@ describe("o corpo de criar/duplicar: Nº da compra e o mês em que ela nasce", (
 describe("moeda no corpo de criar (POST) e de duplicar", () => {
   const criar = (corpo: unknown) => validarNovaCompra(corpo, "2026-11", { aceitaMoeda: true });
 
-  it.each(["USD", "EUR"])("criar aceita %s, com e sem o mês", (moeda) => {
+  it.each(["USD", "EUR", "JPY"])("criar aceita %s, com e sem o mês", (moeda) => {
     expect(criar({ sequencia: 14, moeda })).toEqual({ ok: true, valor: { sequencia: 14, moeda } });
     expect(criar({ sequencia: 14, anoMes: "2026-10", moeda })).toEqual({ ok: true, valor: { sequencia: 14, anoMes: "2026-10", moeda } });
   });

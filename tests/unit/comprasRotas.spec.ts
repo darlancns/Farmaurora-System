@@ -705,7 +705,7 @@ describe("recorrente pelas rotas", () => {
 });
 
 describe("moeda pelas rotas", () => {
-  const ERRO_DA_MOEDA = 'Moeda inválida: use "USD" ou "EUR".';
+  const ERRO_DA_MOEDA = 'Moeda inválida: use "USD", "EUR" ou "JPY".';
 
   async function criarEmEuro(sequencia: number): Promise<Compra> {
     h.body = { sequencia, moeda: "EUR" };
@@ -720,7 +720,13 @@ describe("moeda pelas rotas", () => {
     expect(fake.tabelas.compras!.map((r) => r.moeda)).toEqual(["USD", "EUR"]);
   });
 
-  it.each([null, "", "usd", "GBP", 1])("POST com moeda %j: 400 e nada é criado", async (moeda) => {
+  it("POST com 'JPY' nasce em iene (na resposta e no banco)", async () => {
+    h.body = { sequencia: 1, moeda: "JPY" };
+    expect((await chamar<Compra>(criarPost, adm)).moeda).toBe("JPY");
+    expect(fake.tabelas.compras!.map((r) => r.moeda)).toEqual(["JPY"]);
+  });
+
+  it.each([null, "", "usd", "jpy", "GBP", 1])("POST com moeda %j: 400 e nada é criado", async (moeda) => {
     h.body = { sequencia: 1, moeda };
     expect(await erroDe(chamar(criarPost, adm))).toMatchObject({ status: 400, msg: ERRO_DA_MOEDA });
     expect(fake.tabelas.compras).toHaveLength(0);
@@ -738,7 +744,32 @@ describe("moeda pelas rotas", () => {
     expect((await chamar<Compra>(detalheGet, usuario("socio"))).moeda).toBe("EUR");
   });
 
-  it.each([null, "", "usd", "GBP", 1])("PATCH com moeda %j: 400 e a moeda gravada não muda", async (moeda) => {
+  it("PATCH em iene: troca para 'JPY' com valores de ¥ 150.000.000,00; PATCH só de valor mantém o iene e aceita o mesmo valor; GET devolve", async () => {
+    const c = await criarCompraDireta(1);
+    h.params = { id: c.id };
+    h.body = { atualizadoEm: c.updatedAt, moeda: "JPY", frete: 15_000_000, itens: [{ id: "itm_000001", medicamento: "TESTE MED A", valorUnitario: 150_000_000, valorReal: 30_000_000 }] };
+    const iene = await chamar<Compra>(salvarPatch, adm);
+    expect([iene.moeda, iene.frete, iene.itens[0]!.valorUnitario, iene.itens[0]!.valorReal]).toEqual(["JPY", 15_000_000, 150_000_000, 30_000_000]);
+    h.body = { atualizadoEm: iene.updatedAt, freteReal: 14_999_999.99 };
+    const soValor = await chamar<Compra>(salvarPatch, adm);
+    expect([soValor.moeda, soValor.freteReal]).toEqual(["JPY", 14_999_999.99]);
+    expect((await chamar<Compra>(detalheGet, usuario("socio"))).moeda).toBe("JPY");
+  });
+
+  it("o teto de valor é o da coluna e NÃO depende da moeda: um centavo acima dele é 400 em USD, EUR e JPY (a moeda gravada ou a enviada)", async () => {
+    for (const [i, moeda] of ["USD", "EUR", "JPY"].entries()) {
+      h.body = { sequencia: 40 + i, moeda };
+      const nova = await chamar<Compra>(criarPost, adm);
+      h.status = 0;
+      h.params = { id: nova.id };
+      h.body = { atualizadoEm: nova.updatedAt, frete: 1_000_000_000_000 };
+      expect(await erroDe(chamar(salvarPatch, adm)), moeda).toMatchObject({ status: 400, msg: "Frete é grande demais." });
+      h.body = { atualizadoEm: nova.updatedAt, moeda, frete: 1_000_000_000_000 };
+      expect(await erroDe(chamar(salvarPatch, adm)), moeda).toMatchObject({ status: 400, msg: "Frete é grande demais." });
+    }
+  });
+
+  it.each([null, "", "usd", "jpy", "GBP", 1])("PATCH com moeda %j: 400 e a moeda gravada não muda", async (moeda) => {
     const c = await criarEmEuro(1);
     h.params = { id: c.id };
     h.body = { atualizadoEm: c.updatedAt, moeda, paciente: "NAO GRAVA" };
@@ -749,7 +780,7 @@ describe("moeda pelas rotas", () => {
   it("duplicar copia o euro, e CONTINUA recusando `moeda` no corpo (400, nada é copiado), mesmo igual à da original", async () => {
     const c = await criarEmEuro(5);
     expect((await duplicarDireto(c.id, 6)).moeda).toBe("EUR");
-    for (const moeda of ["USD", "EUR"]) {
+    for (const moeda of ["USD", "EUR", "JPY"]) {
       h.params = { id: c.id };
       h.body = { sequencia: 7, moeda };
       expect(await erroDe(chamar(duplicarPost, adm)), moeda).toMatchObject({ status: 400, msg: "Campo desconhecido: moeda." });

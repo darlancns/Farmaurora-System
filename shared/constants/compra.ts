@@ -1,15 +1,23 @@
-import type { Moeda } from "../types/Pagamento";
+import type { MoedaCompra } from "../types/compra";
 
 // Limites e formatos da Compra (validação do salvamento: shared/utils/compraValidacao.ts; o servidor não confia no cliente).
 
-// A MOEDA da compra (coluna compras.moeda; a CHECK compras_moeda_check aceita as mesmas duas). É da COMPRA, nunca do item: vale para o
-// valor unitário, o valor real, o frete e o valor real do frete. Trocar a moeda NÃO converte número nenhum.
-export const COMPRA_MOEDAS = ["USD", "EUR"] as const satisfies readonly Moeda[];
+// A MOEDA da compra (coluna compras.moeda; a CHECK compras_moeda_check aceita as mesmas três: USD, EUR e JPY). É da COMPRA, nunca do item: vale
+// para o valor unitário, o valor real, o frete e o valor real do frete. Trocar a moeda NÃO converte número nenhum. Constantes PRÓPRIAS de Compras:
+// as de Pagamentos (Moeda, MOEDAS, MOEDA_SIMBOLO) continuam só com dólar e euro.
+export const COMPRA_MOEDAS = ["USD", "EUR", "JPY"] as const satisfies readonly MoedaCompra[];
 /** A de uma compra nova, e a que vale quando o dado lido não traz uma moeda conhecida. */
-export const COMPRA_MOEDA_PADRAO: Moeda = "USD";
+export const COMPRA_MOEDA_PADRAO: MoedaCompra = "USD";
 
-/** Exatamente "USD" ou "EUR" (sem aparar nem mudar a caixa). */
-export function isMoedaCompra(valor: unknown): valor is Moeda {
+/** O símbolo que prefixa o campo de dinheiro e o valor do resumo ("US$", "€" e "¥"). */
+export const COMPRA_MOEDA_SIMBOLO: Record<MoedaCompra, string> = {
+  USD: "US$",
+  EUR: "€",
+  JPY: "¥",
+};
+
+/** Exatamente "USD", "EUR" ou "JPY" (sem aparar nem mudar a caixa). */
+export function isMoedaCompra(valor: unknown): valor is MoedaCompra {
   return typeof valor === "string" && (COMPRA_MOEDAS as readonly string[]).includes(valor);
 }
 
