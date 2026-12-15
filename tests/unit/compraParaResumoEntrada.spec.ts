@@ -171,8 +171,19 @@ describe("compraParaResumoEntrada", () => {
     expect(texto).not.toContain("US$");
   });
 
+  it("a moeda iene vai para a entrada e para o texto: os mesmos números saem como '¥ ... Ienes'", () => {
+    const e = compraParaResumoEntrada(compra({ moeda: "JPY" }), DESPACHANTE);
+    expect(e.moeda).toBe("JPY");
+    expect([e.frete, e.medicamentos[0]!.valorUnitario, e.medicamentos[0]!.valorReal]).toEqual([150, 1234.5, 0]); // nada é convertido
+    const texto = montarResumoCompra(e);
+    expect(texto).toContain("Valor Unitário: ¥ 1.234,50 Ienes");
+    expect(texto).toContain("Valor Real: ¥ 0,00 Ienes");
+    expect(texto).toContain("Frete: ¥ 150,00 Ienes");
+    expect(texto).not.toMatch(/US\$|€|Euros/);
+  });
+
   it("compra lida sem a moeda (ou com uma desconhecida) entra como 'USD'", () => {
-    for (const moeda of [undefined, null, "", "eur", "GBP"]) {
+    for (const moeda of [undefined, null, "", "eur", "jpy", "GBP"]) {
       const e = compraParaResumoEntrada(compra({ moeda: moeda as never }), null);
       expect(e.moeda, String(moeda)).toBe("USD");
       expect(montarResumoCompra(e)).toContain("Frete: US$ 150,00");

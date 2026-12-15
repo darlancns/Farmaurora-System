@@ -1,6 +1,5 @@
-import { COMPRA_MOEDA_PADRAO, isMoedaCompra } from "../constants/compra";
+import { COMPRA_MOEDA_PADRAO, COMPRA_MOEDA_SIMBOLO, isMoedaCompra } from "../constants/compra";
 import { BLOCOS_DA_COMPRA, TEXTOS_RESUMO as T, type BlocoDaCompra } from "../constants/compraResumo";
-import { MOEDA_SIMBOLO } from "../constants/pagamentos";
 import { isBrandMedicamento, MODAL_COURIER_SIMPLES, ROTULOS_BRAND_MEDICAMENTO } from "../constants/processos";
 import type { Compra, DespachanteCadastroResumo, MoedaCompra } from "../types/compra";
 import type {
@@ -43,13 +42,15 @@ export function nomeDoMes(mes: number): string {
 }
 
 /**
- * "US$ 1.234,56" no dólar e "€ 1.234,56 Euros" no euro (o MESMO número, pelo formatador de dinheiro do app: nada é convertido); "" quando o
- * valor é vazio (null, undefined ou NaN). Moeda desconhecida sai como dólar.
+ * "US$ 1.234,56" no dólar, "€ 1.234,56 Euros" no euro e "¥ 1.234,56 Ienes" no iene (o MESMO número, pelo formatador de dinheiro do app, com duas
+ * casas nas três: nada é convertido); "" quando o valor é vazio (null, undefined ou NaN). Moeda desconhecida sai como dólar.
  */
 export function formatarValorResumo(valor: ValorOpcionalResumo, moeda: MoedaCompra): string {
   if (typeof valor !== "number" || !Number.isFinite(valor)) return "";
   const numero = formatarValorMonetario(valor);
-  return moeda === "EUR" ? `${MOEDA_SIMBOLO.EUR} ${numero} ${T.sufixoEuro}` : `${MOEDA_SIMBOLO.USD} ${numero}`;
+  if (moeda === "EUR") return `${COMPRA_MOEDA_SIMBOLO.EUR} ${numero} ${T.sufixoEuro}`;
+  if (moeda === "JPY") return `${COMPRA_MOEDA_SIMBOLO.JPY} ${numero} ${T.sufixoIene}`;
+  return `${COMPRA_MOEDA_SIMBOLO.USD} ${numero}`;
 }
 
 /**

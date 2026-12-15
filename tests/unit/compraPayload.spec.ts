@@ -71,7 +71,7 @@ describe("corpoParaSalvar", () => {
   });
 
   // `moeda` é opcional no DTO: se a linha dela sair de corpoParaSalvar, o compilador não acusa e a troca na tela nunca seria salva.
-  it.each(["USD", "EUR"] as const)("a MOEDA vai no corpo e volta pela validação do servidor (%s), sem converter nenhum valor", (moeda) => {
+  it.each(["USD", "EUR", "JPY"] as const)("a MOEDA vai no corpo e volta pela validação do servidor (%s), sem converter nenhum valor", (moeda) => {
     const corpo = corpoParaSalvar(compra({ moeda }), "2026-11-19T12:00:00.000Z");
     expect(corpo.moeda).toBe(moeda);
     expect(corpo.frete).toBe(150);

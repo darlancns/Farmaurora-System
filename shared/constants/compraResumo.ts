@@ -79,6 +79,8 @@ export const TEXTOS_RESUMO = {
   temperatura: "Temperatura",
   // Depois de CADA valor de uma compra em euro ("€ 8,83 Euros", fixo também no singular). O dólar não leva palavra nenhuma.
   sufixoEuro: "Euros",
+  // Depois de CADA valor de uma compra em iene ("¥ 150.000,00 Ienes", fixo também no singular), como o do euro.
+  sufixoIene: "Ienes",
 
   // pagamento
   pagamento: "Pagamento",
