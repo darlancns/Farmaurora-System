@@ -4,9 +4,9 @@ import { createApp, defineComponent, h, nextTick, ref, type App, type VNode } fr
 import CampoDinheiro from "../../app/components/compras/CampoDinheiro.vue";
 import CompraSeletorMoeda from "../../app/components/compras/CompraSeletorMoeda.vue";
 import { MOEDA_OPTIONS } from "../../app/utils/pagamentoOptions";
-import type { Moeda } from "../../shared/types/Pagamento";
+import type { MoedaCompra } from "../../shared/types/compra";
 
-// Os dois componentes da moeda da Compra, sozinhos: o seletor "USD | EUR" e o campo de dinheiro com o prefixo da moeda. Dados fictícios (TESTE).
+// Os dois componentes da moeda da Compra, sozinhos: o seletor "USD | EUR | JPY" e o campo de dinheiro com o prefixo da moeda. Dados fictícios (TESTE).
 
 let apps: App[] = [];
 afterEach(() => {
@@ -28,15 +28,15 @@ const radios = (id: string): HTMLButtonElement[] => [...document.querySelectorAl
 const marcadas = (id: string): string[] => radios(id).map((r) => r.getAttribute("aria-checked")!);
 
 describe("CompraSeletorMoeda", () => {
-  function montarSeletor(inicial: Moeda = "USD", desabilitado = false) {
-    const moeda = ref<Moeda>(inicial);
-    const trocas: Moeda[] = [];
+  function montarSeletor(inicial: MoedaCompra = "USD", desabilitado = false) {
+    const moeda = ref<MoedaCompra>(inicial);
+    const trocas: MoedaCompra[] = [];
     montar(() =>
       h(CompraSeletorMoeda, {
         id: "compra-moeda-frete",
         modelValue: moeda.value,
         desabilitado,
-        "onUpdate:modelValue": (m: Moeda) => {
+        "onUpdate:modelValue": (m: MoedaCompra) => {
           trocas.push(m);
           moeda.value = m;
         },
@@ -45,7 +45,7 @@ describe("CompraSeletorMoeda", () => {
     return { moeda, trocas };
   }
 
-  it("um radiogroup com o id da linha, o nome acessível e SÓ as opções 'USD' e 'EUR' (rótulos curtos)", () => {
+  it("um radiogroup com o id da linha, o nome acessível e SÓ as opções 'USD', 'EUR' e 'JPY' (rótulos curtos)", () => {
     montarSeletor();
     const grupo = q<HTMLElement>("#compra-moeda-frete");
     expect(grupo.getAttribute("role")).toBe("radiogroup");
@@ -53,16 +53,25 @@ describe("CompraSeletorMoeda", () => {
     expect(radios("compra-moeda-frete").map((r) => [r.id, r.textContent!.trim()])).toEqual([
       ["compra-moeda-frete-USD", "USD"],
       ["compra-moeda-frete-EUR", "EUR"],
+      ["compra-moeda-frete-JPY", "JPY"],
     ]);
     expect(radios("compra-moeda-frete").every((r) => r.type === "button")).toBe(true);
   });
 
+  it("a grade tem 3 colunas iguais (uma por opção), sem mexer no SegmentedControl", () => {
+    montarSeletor();
+    expect(q<HTMLElement>("#compra-moeda-frete").getAttribute("style")).toContain("repeat(3, minmax(0, 1fr))");
+  });
+
   it("marca a moeda recebida e a acompanha quando ela muda de fora (sem estado próprio)", async () => {
     const { moeda, trocas } = montarSeletor("EUR");
-    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true", "false"]);
     moeda.value = "USD";
     await nextTick();
-    expect(marcadas("compra-moeda-frete")).toEqual(["true", "false"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["true", "false", "false"]);
+    moeda.value = "JPY";
+    await nextTick();
+    expect(marcadas("compra-moeda-frete")).toEqual(["false", "false", "true"]);
     expect(trocas).toEqual([]);
   });
 
@@ -76,16 +85,32 @@ describe("CompraSeletorMoeda", () => {
     q<HTMLButtonElement>("#compra-moeda-frete-EUR").click();
     await nextTick();
     expect(trocas).toEqual(["EUR"]);
-    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true", "false"]);
+    q<HTMLButtonElement>("#compra-moeda-frete-JPY").click();
+    await nextTick();
+    expect(trocas).toEqual(["EUR", "JPY"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["false", "false", "true"]);
   });
 
   it("teclado: só a marcada entra no Tab e as setas trocam", async () => {
     const { trocas } = montarSeletor("USD");
-    expect(radios("compra-moeda-frete").map((r) => r.getAttribute("tabindex"))).toEqual(["0", "-1"]);
-    q<HTMLElement>("#compra-moeda-frete-USD").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    const tecla = (id: string, key: string): boolean => q<HTMLElement>(`#compra-moeda-frete-${id}`).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    expect(radios("compra-moeda-frete").map((r) => r.getAttribute("tabindex"))).toEqual(["0", "-1", "-1"]);
+    tecla("USD", "ArrowRight");
     await nextTick();
     expect(trocas).toEqual(["EUR"]);
-    expect(radios("compra-moeda-frete").map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0"]);
+    expect(radios("compra-moeda-frete").map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    tecla("EUR", "ArrowRight");
+    await nextTick();
+    expect(trocas).toEqual(["EUR", "JPY"]);
+    expect(radios("compra-moeda-frete").map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "-1", "0"]);
+    tecla("JPY", "ArrowRight"); // volta ao começo
+    await nextTick();
+    tecla("USD", "End");
+    await nextTick();
+    tecla("JPY", "Home");
+    await nextTick();
+    expect(trocas).toEqual(["EUR", "JPY", "USD", "JPY", "USD"]);
   });
 
   it("desabilitado: nem clique nem seta trocam", async () => {
@@ -96,18 +121,19 @@ describe("CompraSeletorMoeda", () => {
     q<HTMLElement>("#compra-moeda-frete-EUR").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
     await nextTick();
     expect(trocas).toEqual([]);
-    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["false", "true", "false"]);
   });
 
-  it.each([undefined, "", "GBP", "eur"])("moeda ausente ou desconhecida (%j) aparece como USD", (ruim) => {
+  it.each([undefined, "", "GBP", "eur", "jpy"])("moeda ausente ou desconhecida (%j) aparece como USD", (ruim) => {
     montarSeletor(ruim as never);
-    expect(marcadas("compra-moeda-frete")).toEqual(["true", "false"]);
+    expect(marcadas("compra-moeda-frete")).toEqual(["true", "false", "false"]);
   });
 
-  it("largura fixa que não encolhe, sem classe max-w-", () => {
+  it("largura fixa de 12rem (w-48: ~62px por opção) que não encolhe, sem classe max-w-", () => {
     montarSeletor();
     const caixa = q<HTMLElement>("[data-seletor-moeda]");
-    expect(caixa.className.split(" ")).toEqual(expect.arrayContaining(["w-32", "shrink-0"]));
+    expect(caixa.className.split(" ")).toEqual(expect.arrayContaining(["w-48", "shrink-0"]));
+    expect(caixa.className.split(" ")).not.toContain("w-32");
     expect(caixa.outerHTML).not.toMatch(/(^|[\s"'])max-w-/);
   });
 
@@ -117,20 +143,22 @@ describe("CompraSeletorMoeda", () => {
 });
 
 describe("CampoDinheiro: o prefixo é o símbolo da moeda", () => {
-  function montarCampo(inicial: Moeda | undefined, valor: number | null = 1234567.89) {
-    const moeda = ref<Moeda | undefined>(inicial);
+  function montarCampo(inicial: MoedaCompra | undefined, valor: number | null = 1234567.89) {
+    const moeda = ref<MoedaCompra | undefined>(inicial);
     const emitidos: Array<number | null> = [];
     montar(() => h(CampoDinheiro, { id: "campo", modelValue: valor, ...(moeda.value === undefined ? {} : { moeda: moeda.value }), "onUpdate:modelValue": (v: number | null) => emitidos.push(v) }));
     return { moeda, emitidos };
   }
   const prefixo = (): HTMLElement => q<HTMLElement>("[data-prefixo-moeda]");
 
-  it.each<[string, Moeda | undefined, string]>([
+  it.each<[string, MoedaCompra | undefined, string]>([
     ["USD", "USD", "US$"],
     ["EUR", "EUR", "€"],
+    ["JPY", "JPY", "¥"],
     ["sem a prop", undefined, "US$"],
-    ["desconhecida", "GBP" as Moeda, "US$"],
-    ["minúscula", "eur" as Moeda, "US$"],
+    ["desconhecida", "GBP" as MoedaCompra, "US$"],
+    ["minúscula", "eur" as MoedaCompra, "US$"],
+    ["minúscula (iene)", "jpy" as MoedaCompra, "US$"],
   ])("%s → prefixo %j", (_nome, moeda, simbolo) => {
     montarCampo(moeda);
     expect(prefixo().textContent!.trim()).toBe(simbolo);
@@ -143,6 +171,19 @@ describe("CampoDinheiro: o prefixo é o símbolo da moeda", () => {
     expect(prefixo().parentElement!.querySelector("input")!.getAttribute("style")).toContain("padding-left: 2.75rem");
   });
 
+  it.each<[string, MoedaCompra, number]>([
+    ["dólar", "USD", 1234567.89],
+    ["iene", "JPY", 150000000],
+  ])("o campo mostra o maior valor realista em %s inteiro, com o recuo que deixa o prefixo fora do número", (_nome, moeda, valor) => {
+    montarCampo(moeda, valor);
+    const campo = q<HTMLInputElement>("#campo");
+    expect(campo.value).toBe(valor === 150000000 ? "150.000.000,00" : "1.234.567,89");
+    expect(campo.getAttribute("maxlength")).toBe("17"); // cabe "150.000.000,00" (14) e "1.234.567,89" (12)
+    expect(campo.value.length).toBeLessThanOrEqual(Number(campo.getAttribute("maxlength")));
+    expect(campo.getAttribute("style")).toContain("padding-left: 2.75rem"); // o mesmo recuo para US$, € e ¥ (o mais largo é "US$", 3 caracteres)
+    expect(prefixo().textContent!.trim().length).toBeLessThanOrEqual(3);
+  });
+
   it("trocar a moeda muda SÓ o símbolo: o texto do campo fica igual (inclusive no meio da digitação) e nenhum valor é emitido", async () => {
     const { moeda, emitidos } = montarCampo("USD", null);
     const campo = q<HTMLInputElement>("#campo");
@@ -150,12 +191,12 @@ describe("CampoDinheiro: o prefixo é o símbolo da moeda", () => {
     campo.dispatchEvent(new Event("input", { bubbles: true }));
     await nextTick();
     const antes = emitidos.length;
-    for (const nova of ["EUR", "USD", "EUR"] as const) {
+    for (const nova of ["EUR", "JPY", "USD", "JPY"] as const) {
       moeda.value = nova;
       await nextTick();
       expect(campo.value, nova).toBe("8,835");
     }
-    expect(prefixo().textContent!.trim()).toBe("€");
+    expect(prefixo().textContent!.trim()).toBe("¥");
     expect(emitidos).toHaveLength(antes);
   });
 });

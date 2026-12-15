@@ -67,8 +67,8 @@ interface IndiceCompra {
 /**
  * Os campos da busca, já normalizados. Para somar um campo basta acrescentar uma linha aqui. NÃO entram o mês, o número de ordens, o id
  * nem a versão (e quantidade, temperatura, empresa e observação do termo nem chegam na CompraBusca). Os status entram como palavras, só
- * quando a marca está ligada. A moeda entra só no euro, como "euros" (assim "eur", "euro" e "euros" casam como trecho); o dólar não ganha
- * palavra nenhuma, e "€" sozinho é pontuação (não filtra nada).
+ * quando a marca está ligada. A moeda entra só no euro e no iene, como "euros" e "ienes" (assim "eur", "euro" e "euros", e "iene" e "ienes", casam
+ * como trecho); o dólar não ganha palavra nenhuma, e "€" ou "¥" sozinhos são pontuação (não filtram nada).
  */
 export function camposPesquisaveisDaCompra(compra: CompraBusca): string[] {
   const campos = [
@@ -92,6 +92,7 @@ export function camposPesquisaveisDaCompra(compra: CompraBusca): string[] {
     compra.isencao ? "isenção" : "",
     compra.compraParticular ? "particular" : "",
     compra.moeda === "EUR" ? "euros" : "",
+    compra.moeda === "JPY" ? "ienes" : "",
   ];
   return campos.map((campo) => normalizeText(campo)).filter(Boolean);
 }

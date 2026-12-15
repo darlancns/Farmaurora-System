@@ -395,10 +395,12 @@ describe("o servidor (linhas do banco) e o cliente (a Compra salva) produzem a M
 
   it.each<[unknown, string]>([
     ["EUR", "EUR"],
+    ["JPY", "JPY"],
     ["USD", "USD"],
     [null, "USD"],
     [undefined, "USD"],
     ["eur", "USD"],
+    ["jpy", "USD"],
     ["GBP", "USD"],
   ])("moeda %j no banco → %s na base da busca, pelos dois caminhos", (noBanco, esperada) => {
     const row = linhaDeCompra("cmp_a", { moeda: noBanco }) as unknown as Parameters<typeof montarCompra>[0];

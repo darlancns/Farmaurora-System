@@ -405,11 +405,11 @@ test.describe("Compras (tela) — formulário único", () => {
   });
 
   const SELETORES_DE_MOEDA = ["compra-moeda-valor-unitario", "compra-moeda-valor-real", "compra-moeda-frete", "compra-moeda-frete-real"];
-  const moedaMarcada = async (page: Page, moeda: "USD" | "EUR") => {
+  const moedaMarcada = async (page: Page, moeda: "USD" | "EUR" | "JPY") => {
     for (const id of SELETORES_DE_MOEDA) await expect(page.locator(`#${id}-${moeda}`)).toHaveAttribute("aria-checked", "true");
   };
 
-  test("moeda: a compra nasce em USD; trocar para EUR muda os 4 seletores, os prefixos e o resumo sem mudar os números, e continua depois de recarregar", async ({ page, context }) => {
+  test("moeda: a compra nasce em USD; trocar para EUR e para JPY muda os 4 seletores, os prefixos e o resumo sem mudar os números, e continua depois de recarregar", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await criarCompraComPaciente(page, unico());
     await moedaMarcada(page, "USD");
@@ -439,15 +439,35 @@ test.describe("Compras (tela) — formulário único", () => {
     await moedaMarcada(page, "EUR");
     for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
 
+    // O iene: as mesmas quatro linhas, o prefixo "¥" e "Ienes" em CADA valor do resumo; nenhum número muda.
+    await page.locator("#compra-moeda-frete-real-JPY").click();
+    await moedaMarcada(page, "JPY");
+    await expect(prefixos).toHaveText(["¥", "¥", "¥", "¥"]);
+    for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
+    await expect(page.locator("[data-resumo-linha='valor_unitario']")).toContainText("¥ 8,83 Ienes");
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("¥ 1.234.567,89 Ienes");
+    await expect(page.locator("[data-resumo-linha='frete']")).not.toContainText(/Euros|€|US\$/);
+    // Um valor grande em iene (¥ 150.000.000,00) é aceito, salvo e volta igual depois de recarregar.
+    await campos[2]!.fill("150.000.000,00");
+    await campos[2]!.blur();
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("¥ 150.000.000,00 Ienes");
+    await expect(page.locator("#compra-formulario")).toHaveAttribute("data-salvamento", "salvo");
+    await page.reload({ waitUntil: "networkidle" });
+    await moedaMarcada(page, "JPY");
+    await expect(campos[2]!).toHaveValue("150.000.000,00");
+    await expect(page.locator("[data-resumo-linha='frete']")).toContainText("¥ 150.000.000,00 Ienes");
+
+    await campos[2]!.fill(digitados[2]!);
+    await campos[2]!.blur();
     await page.locator("#compra-moeda-valor-unitario-USD").click();
     await moedaMarcada(page, "USD");
     await expect(prefixos).toHaveText(["US$", "US$", "US$", "US$"]);
     for (const [i, campo] of campos.entries()) await expect(campo).toHaveValue(digitados[i]!);
     await expect(page.locator("[data-resumo-linha='frete']")).toContainText("US$ 1.234.567,89");
-    await expect(page.locator("[data-resumo-linha='frete']")).not.toContainText("Euros");
+    await expect(page.locator("[data-resumo-linha='frete']")).not.toContainText(/Euros|Ienes|¥/);
   });
 
-  test("moeda: a busca por 'euro' acha a compra em EUR e deixa de achar quando ela volta para USD; o resultado não mostra a moeda", async ({ page }) => {
+  test("moeda: a busca por 'euro' acha a compra em EUR e a por 'iene' a compra em JPY, e deixam de achar quando ela volta para USD; o resultado não mostra a moeda", async ({ page }) => {
     const paciente = unico();
     await criarCompraComPaciente(page, paciente);
     await page.locator("#compra-moeda-frete-EUR").click();
@@ -458,25 +478,50 @@ test.describe("Compras (tela) — formulário único", () => {
     await expect(resultado).not.toContainText(/EUR|Euro(s)?$|€/);
     await page.locator("#compra-moeda-frete-USD").click();
     await expect(page.locator("#compras-busca-vazia")).toHaveText("Nenhuma compra encontrada.");
+
+    await page.locator("#compra-moeda-frete-JPY").click();
+    await expect(page.locator("#compra-formulario")).toHaveAttribute("data-salvamento", "salvo");
+    for (const palavra of ["iene", "ienes"]) {
+      await page.locator("#compras-busca").fill(`${paciente} ${palavra}`);
+      await expect(resultado).toHaveCount(1);
+      await expect(resultado).not.toContainText(/JPY|Iene(s)?$|¥/);
+    }
+    await page.locator("#compras-busca").fill(`${paciente} euro`);
+    await expect(page.locator("#compras-busca-vazia")).toHaveText("Nenhuma compra encontrada.");
+    await page.locator("#compra-moeda-frete-USD").click();
+    await page.locator("#compras-busca").fill(`${paciente} iene`);
+    await expect(page.locator("#compras-busca-vazia")).toHaveText("Nenhuma compra encontrada.");
   });
 
-  test("moeda: o seletor fica ACIMA do campo quando a coluna é estreita (375 e 1440) e À ESQUERDA quando é larga (1920), sem cortar o valor", async ({ page }) => {
+  // A regra (CompraCampo.vue): o seletor (12rem) vai À ESQUERDA do campo só quando a ÁREA DO CAMPO tem 27rem (432px) ou mais; senão, ACIMA.
+  // No desktop (lg+) a área é a janela − 1052px (barra lateral, margens, lista de 320px, resumo de 460px e vãos) − 194px (borda e recuos do formulário
+  // e a coluna do rótulo) → à esquerda a partir de ~1680px de janela; em 1440px, 1600px e no celular fica ACIMA. Abaixo de lg o formulário ocupa a
+  // tela toda (área = janela − 90px) → à esquerda a partir de ~520px; em 375px fica ACIMA.
+  test("moeda: o seletor fica ACIMA do campo quando a área é estreita (375, 1440 e 1600) e À ESQUERDA quando é larga (768 e 1920), sem cortar o valor em dólar nem em iene", async ({ page }) => {
     await criarCompraComPaciente(page, unico());
     const campo = page.locator("#compra-frete");
-    await campo.fill("1234567,89");
-    await campo.blur();
-    for (const [largura, aoLado] of [[375, false], [1440, false], [1920, true]] as const) {
+    for (const [largura, aoLado] of [[375, false], [768, true], [1440, false], [1600, false], [1920, true]] as const) {
       await page.setViewportSize({ width: largura, height: 900 });
       if (largura < 1024) await page.locator("#compras-aba-formulario").click();
-      const seletor = (await page.locator("#compra-moeda-frete").boundingBox())!;
-      const caixaDoCampo = (await campo.boundingBox())!;
-      if (aoLado) {
-        expect(seletor.x + seletor.width, `${largura}px: à esquerda`).toBeLessThanOrEqual(caixaDoCampo.x);
-        expect(Math.abs(seletor.y - caixaDoCampo.y), `${largura}px: alinhado`).toBeLessThanOrEqual(4);
-      } else {
-        expect(seletor.y + seletor.height, `${largura}px: acima`).toBeLessThanOrEqual(caixaDoCampo.y);
+      for (const [moeda, digitado] of [["USD", "1.234.567,89"], ["JPY", "150.000.000,00"]] as const) {
+        await page.locator(`#compra-moeda-frete-${moeda}`).click();
+        await campo.fill(digitado);
+        await campo.blur();
+        const seletor = (await page.locator("#compra-moeda-frete").boundingBox())!;
+        const caixaDoCampo = (await campo.boundingBox())!;
+        if (aoLado) {
+          expect(seletor.x + seletor.width, `${largura}px ${moeda}: à esquerda`).toBeLessThanOrEqual(caixaDoCampo.x);
+          expect(Math.abs(seletor.y - caixaDoCampo.y), `${largura}px ${moeda}: alinhado`).toBeLessThanOrEqual(4);
+        } else {
+          expect(seletor.y + seletor.height, `${largura}px ${moeda}: acima`).toBeLessThanOrEqual(caixaDoCampo.y);
+        }
+        expect(await campo.evaluate((el) => el.scrollWidth - el.clientWidth), `${largura}px ${moeda}: valor inteiro`).toBeLessThanOrEqual(0);
+        // Os três botões do seletor cabem sem cortar o texto.
+        for (const id of ["USD", "EUR", "JPY"]) {
+          const botao = page.locator(`#compra-moeda-frete-${id}`);
+          expect(await botao.evaluate((el) => el.scrollWidth - el.clientWidth), `${largura}px ${id}: botão inteiro`).toBeLessThanOrEqual(0);
+        }
       }
-      expect(await campo.evaluate((el) => el.scrollWidth - el.clientWidth), `${largura}px: valor inteiro`).toBeLessThanOrEqual(0);
     }
   });
 

@@ -1,6 +1,6 @@
 import { formatInvoiceAmountBR, parseBrCurrency } from "./formatters";
 
-// Dinheiro da Compra: o campo é texto na tela e `number | null` no dado. O número não leva moeda: ela é da compra (`moeda`, USD ou EUR) e trocá-la não converte nada.
+// Dinheiro da Compra: o campo é texto na tela e `number | null` no dado. O número não leva moeda: ela é da compra (`moeda`: USD, EUR ou JPY) e trocá-la não converte nada.
 // Reaproveita as funções que o app já usa nos valores de invoice (formatInvoiceAmountBR, parseBrCurrency): "$8,550.00",
 // "8.550,00" e "8550.5" viram o mesmo valor.
 

@@ -6,7 +6,7 @@ import { dinheiroDoTexto, dinheiroParaTexto } from "../../utils/comprasDinheiro"
 import { formatInvoiceAmountBR } from "../../utils/formatters";
 import { INPUT_MONO_CLASS } from "../../utils/processoFormClasses";
 
-// Campo de dinheiro (mono), com o símbolo da moeda da compra ("US$", "€" ou "¥") como prefixo DENTRO do campo (só decoração: não entra no valor nem no nome acessível): o texto digitado fica no campo (nada de reescrever enquanto se digita) e o valor sai como número
+// Campo de dinheiro (mono), com o símbolo da moeda da compra ("US$", "€" ou "¥") como prefixo DENTRO do campo (o recuo de 2.75rem serve aos três) (só decoração: não entra no valor nem no nome acessível): o texto digitado fica no campo (nada de reescrever enquanto se digita) e o valor sai como número
 // ou null. Vazio = null; "0" = 0. Ao sair do campo o texto vira "1.234,50". Colar "$8,550.00" ou "8.550,00" funciona. Trocar a moeda troca só o símbolo: o texto e o valor ficam como estão.
 const props = defineProps<{
   modelValue: number | null;
