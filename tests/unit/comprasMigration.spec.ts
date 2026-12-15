@@ -9,8 +9,10 @@ import { describe, expect, it } from "vitest";
 const MIGRATIONS_DIR = join(process.cwd(), "supabase", "migrations");
 // Migration do FOLLOW-UP que tem "compra" no nome (o campo "Compra" do processo): não é do módulo Compras.
 const ARQUIVO_FOLLOW_UP_COMPRA = "20261130150000_follow_up_compra.sql";
-// A coluna `compras.moeda` (USD | EUR): a última migration de Compras, testada no bloco do fim deste arquivo.
+// A coluna `compras.moeda` (USD | EUR), criada em 30/11/2026, e a que a ampliou para o iene (USD | EUR | JPY), a ÚLTIMA migration de Compras:
+// as duas são testadas nos blocos do fim deste arquivo.
 const ARQUIVO_MOEDA = "20261130214500_compras_moeda.sql";
+const ARQUIVO_IENE = "20261215120000_compras_moeda_iene.sql";
 const arquivo = readdirSync(MIGRATIONS_DIR).find((nome) => nome.endsWith("_compras.sql"));
 const bruto = arquivo ? readFileSync(join(MIGRATIONS_DIR, arquivo), "utf-8") : "";
 // Sem os comentários (-- até o fim da linha): o que vale é o SQL que roda.
@@ -40,7 +42,7 @@ describe("migration de Compras", () => {
     // e a migration que transformou as compras em "uma por fornecedor" (20261121130000, testada no bloco do fim deste arquivo), e as
     // migrations que NÃO são de Compras e vieram depois (ex.: 20261123120000_follow_up_entrega, do Follow-Up): a regra vale para as de Compras.
     // A 20261130150000_follow_up_compra TEM "compra" no nome, mas é do Follow-Up (coluna follow_up.compra, guardada em
-    // followUpCompraMigration.spec.ts); a 20261130214500_compras_moeda é de Compras. A lista é de nomes exatos, então qualquer outro
+    // followUpCompraMigration.spec.ts); a 20261130214500_compras_moeda e a 20261215120000_compras_moeda_iene são de Compras. A lista é de nomes exatos, então qualquer outro
     // arquivo novo com "compra" continua reprovando.
     const posteriores = anteriores.filter((ts) => ts > "20261119190000");
     const posterioresComCompraNoNome = readdirSync(MIGRATIONS_DIR)
@@ -51,6 +53,7 @@ describe("migration de Compras", () => {
       "20261121130000_compras_uma_por_fornecedor.sql",
       ARQUIVO_FOLLOW_UP_COMPRA,
       ARQUIVO_MOEDA,
+      ARQUIVO_IENE,
     ]);
     expect(readdirSync(MIGRATIONS_DIR).some((n) => n === "20261120120000_renomear_consultor_compras.sql")).toBe(true);
     for (const ts of anteriores.filter((t) => !posteriores.includes(t))) expect(ts < "20261119190000", ts).toBe(true);
@@ -308,8 +311,8 @@ describe("migration de Compras: uma compra por fornecedor", () => {
     expect(nomes).toContain(ARQUIVO_NOVO);
     expect(ARQUIVO_NOVO > "20261119190000_compras.sql").toBe(true);
     expect(ARQUIVO_NOVO > ARQUIVO_FUNCAO_ANTERIOR).toBe(true);
-    // depois dela, de Compras, SÓ a da moeda (migrations de outras áreas podem vir depois; a única delas com "compra" no nome é a do Follow-Up)
-    expect(nomes.filter((n) => /^\d{14}_/.test(n) && n > ARQUIVO_NOVO && /compra/.test(n) && n !== ARQUIVO_FOLLOW_UP_COMPRA)).toEqual([ARQUIVO_MOEDA]);
+    // depois dela, de Compras, SÓ as duas da moeda (migrations de outras áreas podem vir depois; a única delas com "compra" no nome é a do Follow-Up)
+    expect(nomes.filter((n) => /^\d{14}_/.test(n) && n > ARQUIVO_NOVO && /compra/.test(n) && n !== ARQUIVO_FOLLOW_UP_COMPRA)).toEqual([ARQUIVO_MOEDA, ARQUIVO_IENE]);
     expect(brutoNovo.split(/\r?\n/)[0]).toBe("-- JÁ APLICADA EM PRODUÇÃO EM 21/11/2026; NÃO REAPLICAR.");
   });
 
@@ -427,7 +430,7 @@ describe("migration de Compras: moeda", () => {
     expect(sql.match(/add column/g)).toHaveLength(1);
   });
 
-  it("a CHECK compras_moeda_check aceita só USD e EUR e só é criada se ainda não existir (pg_constraint)", () => {
+  it("a CHECK compras_moeda_check (a ORIGINAL, só USD e EUR; a de hoje é a da migration do iene) só é criada se ainda não existir (pg_constraint)", () => {
     const { sql, semCaixaBaixa } = ler();
     expect(sql).toContain("if not exists ( select 1 from pg_constraint where conname = 'compras_moeda_check' and conrelid = 'public.compras'::regclass ) then");
     expect(sql).toContain("add constraint compras_moeda_check check (moeda in ('usd', 'eur')); end if;");
@@ -438,6 +441,52 @@ describe("migration de Compras: moeda", () => {
   it("é só aditiva: sem backfill, sem índice, sem apagar nada e sem mexer em outra tabela; termina recarregando o schema do PostgREST", () => {
     const { sql } = ler();
     expect(sql).not.toMatch(/\b(drop|delete|truncate|update|insert|grant|revoke|create|index)\b/);
+    for (const [, tabela] of sql.matchAll(/alter table (\S+)/g)) expect(tabela).toBe("public.compras");
+    expect(sql.endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+});
+
+// ── O iene (20261215120000_compras_moeda_iene.sql) ──────────────────────────────────────────────────────────────────────────────────────────
+// Só amplia a CHECK da migration da moeda para USD, EUR e JPY: derruba a antiga se existir e cria a nova, idempotente, sem tocar em dado nenhum.
+// Só lê o arquivo: nada é executado em banco nenhum.
+
+describe("migration de Compras: iene (JPY)", () => {
+  const ler = (): { linhas: string[]; sql: string; semCaixaBaixa: string } => {
+    const texto = readFileSync(join(MIGRATIONS_DIR, ARQUIVO_IENE), "utf-8");
+    const linhas = texto.split(/\r?\n/);
+    const semCaixaBaixa = linhas.map((l) => l.replace(/--.*$/, "")).join(" ").replace(/\s+/g, " ");
+    return { linhas, sql: semComentarios(texto).trim(), semCaixaBaixa };
+  };
+
+  it("o arquivo existe, vem depois da migration da moeda e o cabeçalho diz que JÁ FOI APLICADA em 15/12/2026, que NÃO se reaplica e que amplia a da moeda", () => {
+    const { linhas } = ler();
+    expect(readdirSync(MIGRATIONS_DIR)).toContain(ARQUIVO_IENE);
+    expect(ARQUIVO_IENE > ARQUIVO_MOEDA).toBe(true);
+    expect(linhas[0]).toBe("-- JÁ APLICADA EM PRODUÇÃO EM 15/12/2026; NÃO REAPLICAR.");
+    expect(linhas.slice(0, 6).join("\n")).toContain("20261130214500_compras_moeda.sql");
+  });
+
+  it("é a ÚLTIMA migration de Compras: nenhuma outra com 'compra' no nome vem depois dela (a do Follow-Up, que é de outro módulo, fica de fora)", () => {
+    const depois = readdirSync(MIGRATIONS_DIR).filter((n) => /^\d{14}_/.test(n) && n > ARQUIVO_IENE && /compra/.test(n) && n !== ARQUIVO_FOLLOW_UP_COMPRA);
+    expect(depois).toEqual([]);
+  });
+
+  it("derruba a CHECK só se existir e recria compras_moeda_check aceitando USD, EUR e JPY (nessa ordem, e nada além)", () => {
+    const { sql, semCaixaBaixa } = ler();
+    expect(sql).toContain("alter table public.compras drop constraint if exists compras_moeda_check;");
+    expect(sql).toContain("alter table public.compras add constraint compras_moeda_check check (moeda in ('usd', 'eur', 'jpy'));");
+    expect(semCaixaBaixa).toContain("check (moeda in ('USD', 'EUR', 'JPY'));");
+    expect(sql.match(/drop constraint/g)).toHaveLength(1);
+    expect(sql.match(/add constraint/g)).toHaveLength(1);
+    // o drop vem ANTES do add (senão o add falharia por nome repetido)
+    expect(sql.indexOf("drop constraint")).toBeLessThan(sql.indexOf("add constraint"));
+  });
+
+  it("só mexe na CHECK de compras: sem coluna, sem dado, sem índice, sem privilégio, sem outra tabela; termina recarregando o schema do PostgREST", () => {
+    const { sql } = ler();
+    expect(sql).not.toMatch(/\b(delete|truncate|update|insert|grant|revoke|index|add column|drop column|drop table)\b/);
+    expect(sql.match(/\bdrop\b/g)).toHaveLength(1); // o do constraint
+    expect(sql.match(/\bcreate\b/g)).toBeNull();
     for (const [, tabela] of sql.matchAll(/alter table (\S+)/g)) expect(tabela).toBe("public.compras");
     expect(sql.endsWith("notify pgrst, 'reload schema';")).toBe(true);
   });
